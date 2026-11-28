@@ -1,0 +1,34 @@
+$kind: http-request
+name: 3.7 Create Order to Cancel (POST /api/orders)
+url: "{{base_url}}/api/orders"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "items": [
+        {
+          "productId": 2,
+          "size": "S",
+          "qty": 1
+        }
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{access_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 201', function () {
+          pm.response.to.have.status(201);
+      });
+      pm.test('Saves cancel_order_id', function () {
+          const json = pm.response.json();
+          pm.environment.set('cancel_order_id', String(json.orderId));
+      });
+    language: text/javascript
+order: 7000

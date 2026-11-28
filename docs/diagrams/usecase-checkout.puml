@@ -8,18 +8,20 @@ skinparam ranksep 110
 skinparam defaultFontName "Segoe UI", Arial, sans-serif
 skinparam defaultFontSize 12
 
+skinparam monochrome true
+
 skinparam usecase {
     BackgroundColor #FFFFFF
-    BorderColor #1E3A8A
-    BorderThickness 1.5
-    ArrowColor #2563EB
-    ArrowThickness 1.2
+    BorderColor #111827
+    BorderThickness 1.3
+    ArrowColor #374151
+    ArrowThickness 1.1
 }
 
 skinparam actor {
-    BackgroundColor #EFF6FF
-    BorderColor #1E40AF
-    BorderThickness 1.5
+    BackgroundColor #FFFFFF
+    BorderColor #111827
+    BorderThickness 1.3
 }
 
 left to right direction
@@ -27,13 +29,14 @@ left to right direction
 actor "Khách hàng\n(Customer)" as Customer
 actor "Cổng thanh toán\n(PayOS / MoMo)" as PaymentService
 
-rectangle "Hệ thống BrewLite - Phân hệ Đặt hàng và Thanh toán" {
+rectangle "Use-Case Đặt hàng và Thanh toán" {
     usecase "Đặt và thanh toán\nđơn hàng" as UC_PlaceOrder
     usecase "Xử lý giao dịch\nthanh toán" as UC_ProcessPayment
 
     usecase "Xác thực phiên\nđăng nhập (JWT)" as UC_Auth
     usecase "Tạo đơn hàng và\nTrừ tồn kho (Transaction)" as UC_CreateOrder
     usecase "Giảm giá theo điểm\ntích lũy thành viên" as UC_Discount
+    usecase "Áp dụng mã giảm giá\n(Voucher)" as UC_Voucher
     usecase "Tích lũy điểm\nthành viên" as UC_Loyalty
     usecase "Kiểm tra Idempotency\n(Chống trừ tiền trùng)" as UC_Idempotency
     usecase "Hoàn trả tồn kho\n(Stock Rollback)" as UC_Rollback
@@ -45,15 +48,17 @@ rectangle "Hệ thống BrewLite - Phân hệ Đặt hàng và Thanh toán" {
 
     ' <<extend>>
     UC_Discount .up.> UC_CreateOrder : <<extend>>
+    UC_Voucher .up.> UC_CreateOrder : <<extend>>
     UC_Loyalty .up.> UC_ProcessPayment : <<extend>>
     UC_Idempotency .up.> UC_ProcessPayment : <<extend>>
     UC_Rollback .up.> UC_ProcessPayment : <<extend>>
 
-    ' Sắp thứ tự dọc cho cột bên phải
+    ' Sắp thứ tự dọc cho các cột bên phải
     UC_Auth -[hidden]right- UC_CreateOrder
-    UC_CreateOrder -[hidden]right- UC_Loyalty
-    UC_Loyalty -[hidden]right- UC_Idempotency
-    UC_Idempotency -[hidden]right- UC_Rollback
+    UC_CreateOrder -[hidden]right- UC_Rollback
+    UC_Rollback -[hidden]right- UC_Idempotency
+    UC_Idempotency -[hidden]right- UC_Loyalty
+    UC_Discount -[hidden]right- UC_Voucher
 }
 
 Customer -[hidden]right- PaymentService

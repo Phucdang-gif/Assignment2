@@ -1,0 +1,18 @@
+name: BrewLite - Production (Vercel + Render)
+values:
+  - key: base_url
+    value: 'https://assignment2-ugde.onrender.com'
+  - key: frontend_url
+    value: 'https://assignment2-murex-gamma.vercel.app'
+  - key: customer_email
+    value: customer@brewlite.com
+  - key: customer_password
+    value: customer123
+  - key: access_token
+    value: ''
+  - key: product_id
+    value: '1'
+  - key: order_id
+    value: ''
+  - key: order_total
+    value: ''

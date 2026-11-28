@@ -1,0 +1,4 @@
+$kind: collection
+description: Bộ sưu tập kiểm thử API BrewLite trên môi trường Docker Local (http://localhost:3001). Chạy tuần tự bằng Collection Runner hoặc từng request.
+variables:
+  base_url: http://localhost:3001

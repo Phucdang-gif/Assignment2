@@ -36,18 +36,20 @@ skinparam actorStyle default
 skinparam defaultFontName "Segoe UI", Arial, sans-serif
 skinparam defaultFontSize 12
 
+skinparam monochrome true
+
 skinparam usecase {
     BackgroundColor #FFFFFF
-    BorderColor #1E3A8A
-    BorderThickness 1.5
-    ArrowColor #2563EB
-    ArrowThickness 1.2
+    BorderColor #111827
+    BorderThickness 1.3
+    ArrowColor #374151
+    ArrowThickness 1.1
 }
 
 skinparam actor {
-    BackgroundColor #EFF6FF
-    BorderColor #1E40AF
-    BorderThickness 1.5
+    BackgroundColor #FFFFFF
+    BorderColor #111827
+    BorderThickness 1.3
 }
 
 left to right direction
@@ -57,13 +59,14 @@ actor "Khách hàng\n(Customer)" as Customer
 actor "Cổng thanh toán\n(PayOS / MoMo)" as PaymentService
 
 ' --- 2. SYSTEM BOUNDARY ---
-rectangle "Hệ thống BrewLite - Phân hệ Đặt hàng và Thanh toán" {
+rectangle "Use-Case Đặt hàng và Thanh toán" {
     usecase "Đặt và thanh toán\nđơn hàng" as UC_PlaceOrder
     usecase "Xử lý giao dịch\nthanh toán" as UC_ProcessPayment
 
     usecase "Xác thực phiên\nđăng nhập (JWT)" as UC_Auth
     usecase "Tạo đơn hàng và\nTrừ tồn kho (Transaction)" as UC_CreateOrder
     usecase "Giảm giá theo điểm\ntích lũy thành viên" as UC_Discount
+    usecase "Áp dụng mã giảm giá\n(Voucher)" as UC_Voucher
     usecase "Tích lũy điểm\nthành viên" as UC_Loyalty
     usecase "Kiểm tra Idempotency\n(Chống trừ tiền trùng)" as UC_Idempotency
     usecase "Hoàn trả tồn kho\n(Stock Rollback)" as UC_Rollback
@@ -75,14 +78,16 @@ rectangle "Hệ thống BrewLite - Phân hệ Đặt hàng và Thanh toán" {
 
     ' <<extend>> (Từ Extension trỏ VỀ Base)
     UC_Discount .up.> UC_CreateOrder : <<extend>>
+    UC_Voucher .up.> UC_CreateOrder : <<extend>>
     UC_Loyalty .up.> UC_ProcessPayment : <<extend>>
     UC_Idempotency .up.> UC_ProcessPayment : <<extend>>
     UC_Rollback .up.> UC_ProcessPayment : <<extend>>
 
     UC_Auth -[hidden]right- UC_CreateOrder
-    UC_CreateOrder -[hidden]right- UC_Loyalty
-    UC_Loyalty -[hidden]right- UC_Idempotency
-    UC_Idempotency -[hidden]right- UC_Rollback
+    UC_CreateOrder -[hidden]right- UC_Rollback
+    UC_Rollback -[hidden]right- UC_Idempotency
+    UC_Idempotency -[hidden]right- UC_Loyalty
+    UC_Discount -[hidden]right- UC_Voucher
 }
 
 Customer -[hidden]right- PaymentService
@@ -98,9 +103,9 @@ PaymentService -down- UC_ProcessPayment
 
 ---
 
-## 3. Đặc tả chi tiết từng Use-Case (Đánh số tuần tự từ UC-01 đến UC-08)
+## 3. Đặc tả chi tiết từng Use-Case (Đánh số tuần tự từ UC-01 đến UC-09)
 
-Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong phân hệ Đặt hàng và Thanh toán của BrewLite, được đánh số tuần tự từ **UC-01** đến **UC-08** theo đúng cấu trúc tiêu chuẩn:
+Dưới đây là bảng đặc tả chi tiết cho toàn bộ 9 Use-Case trong phân hệ Đặt hàng và Thanh toán của BrewLite, được đánh số tuần tự từ **UC-01** đến **UC-09** theo đúng cấu trúc tiêu chuẩn:
 
 ### 3.1. UC-01: Đặt và thanh toán đơn hàng (Use-Case Tổng hợp Trọng tâm)
 
@@ -203,6 +208,19 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 | **Dòng sự kiện phụ** | - **3a. Tổng tiền đơn hàng dưới 10.000 VNĐ**: Số điểm tích lũy cộng thêm là 0 điểm.<br>- **4a. Gặp lỗi khi cộng điểm vào CSDL**: Không làm gián đoạn trạng thái đơn hàng (đơn hàng vẫn là `PAID`), tác vụ cộng điểm được đẩy vào hàng đợi retry để xử lý lại. |
 | **Tiền điều kiện** | Đơn hàng đã được thanh toán thành công và chuyển sang trạng thái `PAID`. |
 | **Hậu điều kiện** | - **Thành công**: Điểm thưởng của khách hàng được cập nhật tăng thêm tương ứng, khách hàng có thể dùng điểm để nâng hạng và nhận chiết khấu cho các đơn hàng tiếp theo.<br>- **Thất bại**: Không ảnh hưởng đến đơn hàng đã thanh toán thành công. |
+
+---
+
+### 3.9. UC-09: Áp dụng mã giảm giá (Voucher)
+
+| Thuộc tính | Chi tiết đặc tả Use-Case |
+| :--- | :--- |
+| **Usecase ID** | **UC-09 -- Áp dụng mã giảm giá (Voucher)** |
+| **Tóm tắt** | Chức năng cho phép khách hàng nhập hoặc chọn mã khuyến mãi/voucher tại màn hình Giỏ hàng (`/cart`) (ví dụ: `WELCOME10`, `GIAM20K`, `VIPGOLD`), kiểm tra tính hợp lệ và điều kiện đơn tối thiểu qua API, sau đó tự động trừ vào tổng thanh toán khi tạo đơn hàng (`POST /api/orders`). |
+| **Dòng sự kiện chính** | 1. Tại màn hình Giỏ hàng (`/cart`), khách hàng nhập mã giảm giá vào ô **Mã giảm giá / Voucher** (hoặc chọn từ các mã gợi ý) và nhấn **"Áp dụng"**.<br>2. **Next.js UI** chuẩn hóa mã (`trim().toUpperCase()`) và gửi yêu cầu `GET /api/orders/voucher/:code?subtotal=<subtotal>` đến **NestJS API**.<br>3. **NestJS API** truy vấn bảng `Promotion` kiểm tra mã tồn tại, trạng thái hiệu lực, thời hạn sử dụng và giá trị đơn hàng tối thiểu (`minOrderValue`).<br>4. **NestJS API** tính số tiền được giảm theo loại khuyến mãi (`PERCENTAGE` hoặc `FIXED_AMOUNT`) và trả về thông tin voucher hợp lệ.<br>5. **Next.js UI** hiển thị mức giảm giá voucher cộng dồn cùng chiết khấu hạng thành viên (tổng giảm tối đa không vượt quá `subtotal`) và cập nhật tổng tiền tạm tính.<br>6. Khi khách hàng nhấn **"Thanh toán"**, **Next.js UI** gửi kèm `voucherCode` trong payload `POST /api/orders`; **NestJS API** xác thực lại và lưu `promotionId`, `discountAmount` vào bản ghi `Order` trong Transaction. |
+| **Dòng sự kiện phụ** | - **3a. Mã giảm giá không tồn tại, hết hạn hoặc chưa đạt giá trị đơn tối thiểu**: NestJS API trả về lỗi HTTP 400/404; Next.js UI hiển thị thông báo lỗi ngay dưới ô nhập mã và giữ nguyên tổng tiền ban đầu.<br>- **5a. Khách hàng thay đổi số lượng món trong giỏ khiến `subtotal < minOrderValue`**: UI tự động tính lại `voucherDiscount = 0` và chỉ áp dụng khi đủ điều kiện. |
+| **Tiền điều kiện** | Giỏ hàng có ít nhất 1 sản phẩm (`subtotal > 0`) và khách hàng nhập mã voucher vào ô nhập liệu tại `/cart`. |
+| **Hậu điều kiện** | - **Thành công**: Giá trị giảm từ voucher được hiển thị trên giỏ hàng và được ghi nhận chính xác vào `Order.discountAmount` và `Order.promotionId` khi tạo đơn.<br>- **Thất bại**: Không áp dụng giảm giá voucher, đơn hàng vẫn có thể tiếp tục đặt bình thường với giá gốc hoặc chỉ giảm giá thành viên. |
 
 ---
 

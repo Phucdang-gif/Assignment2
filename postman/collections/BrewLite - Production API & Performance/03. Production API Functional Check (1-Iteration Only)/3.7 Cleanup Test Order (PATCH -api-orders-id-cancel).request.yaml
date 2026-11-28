@@ -1,0 +1,16 @@
+$kind: http-request
+name: 3.7 Cleanup Test Order (PATCH /api/orders/:id/cancel)
+url: "{{base_url}}/api/orders/{{order_id}}/cancel"
+method: PATCH
+auth:
+  type: bearer
+  credentials:
+    token: "{{access_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Test order cancelled cleanly (200 OK)', function () {
+          pm.response.to.have.status(200);
+      });
+    language: text/javascript
+order: 7000

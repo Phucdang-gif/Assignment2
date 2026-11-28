@@ -336,6 +336,15 @@ export default function CartPage() {
         }),
       });
 
+      if (orderResponse.status === 401) {
+        useAuthStore.getState().logout();
+        isNavigatingRef.current = false;
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+        router.push('/login?redirect=/cart');
+        return;
+      }
+
       const orderData = await orderResponse.json();
 
       if (!orderResponse.ok) {

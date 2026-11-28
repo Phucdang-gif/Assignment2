@@ -1,0 +1,12 @@
+$kind: http-request
+name: P5. List Toppings (GET /api/toppings)
+url: "{{base_url}}/api/toppings"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 200', function () { pm.response.to.have.status(200); });
+      pm.test('Returns array', function () { pm.expect(pm.response.json()).to.be.an('array'); });
+      pm.test('Local response < 500ms', function () { pm.expect(pm.response.responseTime).to.be.below(500); });
+    language: text/javascript
+order: 5000

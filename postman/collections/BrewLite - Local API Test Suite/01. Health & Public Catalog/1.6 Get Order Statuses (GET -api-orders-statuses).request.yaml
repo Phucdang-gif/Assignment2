@@ -1,0 +1,17 @@
+$kind: http-request
+name: 1.6 Get Order Statuses (GET /api/orders/statuses)
+url: "{{base_url}}/api/orders/statuses"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+          pm.response.to.have.status(200);
+      });
+      pm.test('Includes PENDING and PAID statuses', function () {
+          const json = pm.response.json();
+          pm.expect(json).to.be.an('array').that.includes('PENDING');
+          pm.expect(json).to.include('PAID');
+      });
+    language: text/javascript
+order: 6000

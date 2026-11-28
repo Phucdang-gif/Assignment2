@@ -1,0 +1,12 @@
+$kind: http-request
+name: P3. Get Product Detail (GET /api/products/1)
+url: "{{base_url}}/api/products/1"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status 200', function () { pm.response.to.have.status(200); });
+      pm.test('Valid product object', function () { pm.expect(pm.response.json()).to.have.property('name'); });
+      pm.test('Local response < 500ms', function () { pm.expect(pm.response.responseTime).to.be.below(500); });
+    language: text/javascript
+order: 3000

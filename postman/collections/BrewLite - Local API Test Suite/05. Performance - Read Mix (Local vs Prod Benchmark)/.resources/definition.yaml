@@ -1,0 +1,3 @@
+$kind: collection
+description: Chọn riêng folder này trong Runner -> Performance để đo hiệu năng đọc ở Local (http://localhost:3001) và đối chiếu trực tiếp với Production. Không cần token.
+order: 5000

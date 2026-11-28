@@ -5,7 +5,7 @@ skinparam defaultFontName "Segoe UI", Arial, sans-serif
 skinparam defaultFontSize 14
 skinparam sequenceMessageAlign left
 skinparam responseMessageBelowArrow true
-skinparam maxMessageSize 240
+skinparam maxMessageSize 280
 skinparam participant {
     BackgroundColor #EFF6FF
     BorderColor #1E40AF
@@ -17,107 +17,149 @@ skinparam actor {
 skinparam sequence {
     LifeLineBorderColor #64748B
     GroupBorderColor #2563EB
+    GroupBorderThickness 1.2
     ArrowColor #1E3A8A
 }
 
-title Sequence Diagram - UC: Đặt và thanh toán đơn hàng (Task 2.2, theo Use-case Task 1.3)
+title Sequence Diagram - Đặt và thanh toán đơn hàng (Task 2.2)
 
 actor "Khách hàng\n(Customer)" as C
 participant "Next.js UI" as UI
 participant "NestJS API" as API
 database "Database\n(PostgreSQL/Prisma)" as DB
-participant "Payment Service\n(PayOS / MoMo)" as PAY
 
-== 1. Bắt đầu thanh toán & kiểm tra JWT ==
-C -> UI : Bấm "Tiến hành thanh toán"
-activate UI
-UI -> UI : Kiểm tra giỏ hàng & JWT trong LocalStorage
-alt Giỏ hàng rỗng (E1)
-    UI --> C : Khóa nút, báo "Giỏ hàng rỗng"
-else Chưa đăng nhập / không có token (E2)
-    UI --> C : Chuyển hướng /login?redirect=/cart\n(giữ giỏ hàng ở LocalStorage)
-else Giỏ hàng hợp lệ và có token
-    UI --> C : Hiển thị trang Checkout (tóm tắt, giảm giá theo điểm)
+== 1. Kiểm tra giỏ hàng, JWT & Tạo đơn giữ kho (/cart -> /checkout) ==
+opt Áp dụng Voucher
+    C -> UI ++ : Nhập mã, bấm "Áp dụng"
+    UI -> API ++ : GET /api/orders/voucher/:code
+    API -> DB ++ : Tra bảng Promotion
+    DB --> API -- : Thông tin khuyến mãi
+    API --> UI -- : 200 OK / 400 Bad Request
+    UI --> C -- : Hiện mức giảm hoặc lỗi
 end
 
-C -> UI : Chọn phương thức, bấm "Xác nhận thanh toán"
-UI -> UI : Sinh idempotencyKey (UUID v4)
+C -> UI ++ : Bấm "Thanh toán" (/cart)
+UI -> UI : Kiểm tra giỏ, tồn kho & JWT
 
-== 2. Tạo đơn hàng (Transaction) ==
-UI -> API : POST /api/orders\n(Bearer JWT, items, voucherCode?)
-activate API
-API -> API : JwtAuthGuard: verify chữ ký & hạn token (exp)
-alt Token không hợp lệ / hết hạn (HTTP 401)
+break Giỏ hàng rỗng (E1) hoặc vượt tồn kho (hasOverStockItem)
+    UI --> C : Hiện giỏ trống / khóa nút báo vượt tồn kho
+end
+
+break Chưa đăng nhập / thiếu token (E2)
+    UI --> C : Redirect /login?redirect=/cart (giữ giỏ hàng)
+end
+
+UI -> API ++ : POST /api/orders (JWT, items, voucherCode?)
+API -> API : JwtAuthGuard: verify JWT
+
+break Token lỗi / hết hạn (HTTP 401)
     API --> UI : 401 Unauthorized
-    UI --> C : Xóa token, chuyển hướng /login?redirect=/cart
-else Token hợp lệ
-    API -> API : Gắn userId, role vào Request.user\nValidate DTO (items, quantity, topping, isAvailable)
-    alt Dữ liệu không hợp lệ (HTTP 400)
-        API --> UI : 400 Bad Request (chi tiết lỗi)
-        UI --> C : Hiển thị lỗi, giữ nguyên giỏ hàng
-    else Dữ liệu hợp lệ
-        API -> DB : BEGIN prisma.$transaction
-        activate DB
-        API -> DB : Đọc Ingredient.stock theo công thức\n(ProductRecipeItem) & Product.version
-        DB --> API : ingredientStock, version
-        alt Hết hàng (stock < quantity) hoặc xung đột version (E3)
-            API -> DB : ROLLBACK
-            DB --> API : Đã hoàn tác toàn bộ
-            deactivate DB
-            API --> UI : 400 / 409 "Sản phẩm đã hết hàng"
-            UI --> C : Cảnh báo đỏ, yêu cầu chỉnh giỏ hàng
-        else Đủ tồn kho
-            API -> DB : UPDATE Ingredient SET stock -= needed;\nUPDATE Product SET version += 1 (OCC)
-            API -> DB : INSERT Order (PENDING), OrderItem, OrderItemTopping\n(áp dụng giảm giá điểm tích lũy)
-            API -> DB : COMMIT
-            DB --> API : orderId, totalAmount
-            deactivate DB
-            API --> UI : 201 Created (orderId, totalAmount)
-
-            == 3. Thanh toán & idempotency ==
-            UI -> API : POST /api/payments[/create-payos-link|momo]\n(Bearer JWT, orderId, method, amount, idempotencyKey)
-            API -> API : Verify JWT & validate dữ liệu
-            API -> DB : Tìm Payment theo idempotencyKey
-            DB --> API : Kết quả tra cứu
-
-            alt idempotencyKey đã tồn tại trong DB (A2 - client gửi lại / bấm 2 lần)
-                API --> UI : 200 OK (kết quả giao dịch cũ)\nKHÔNG gọi Payment Service, KHÔNG trừ tiền lần 2
-                UI --> C : Thông báo thanh toán thành công (kết quả cũ)
-            else idempotencyKey chưa tồn tại
-                API -> PAY : Yêu cầu trừ tiền (orderId, amount, idempotencyKey)
-                activate PAY
-                alt Thanh toán thành công (SUCCESS)
-                    PAY --> API : SUCCESS, transactionId
-                    deactivate PAY
-                    API -> DB : BEGIN transaction
-                    activate DB
-                    API -> DB : Lưu Payment (idempotencyKey, amount, method)\nUPDATE Order -> PAID\nUPDATE User.loyaltyPoints += floor(total / 10000)
-                    API -> DB : COMMIT
-                    DB --> API : OK
-                    deactivate DB
-                    API --> UI : 200 OK (PAID, điểm mới)
-                    UI -> UI : clearCart()
-                    UI --> C : Toast "Thanh toán thành công",\nchuyển sang /orders/:id (ĐÃ THANH TOÁN)
-                else Thanh toán bị từ chối (FAILED) (E4)
-                    PAY --> API : FAILED (ví không đủ tiền...)
-                    API -> DB : BEGIN transaction
-                    activate DB
-                    API -> DB : UPDATE Order -> PAYMENT_FAILED\nGiữ nguyên tồn kho chờ retry;\n(chỉ hoàn kho khi CANCELLED)
-                    API -> DB : COMMIT
-                    DB --> API : OK
-                    deactivate DB
-                    API --> UI : 402 / 400 Payment Failed
-                    UI --> C : Báo lỗi thanh toán, giữ giỏ hàng để thử lại
-                else Cổng thanh toán timeout (E5)
-                    PAY --> API : (không phản hồi) 504 Gateway Timeout
-                    deactivate PAY
-                    API --> UI : 504 Gateway Timeout\n(đơn giữ PENDING chờ đối soát)
-                    UI --> C : Thông báo "Đang chờ xác nhận thanh toán",\nthử lại với cùng idempotencyKey
-                end
-            end
-        end
-    end
+    UI -> UI : logout() (xóa token)
+    UI --> C : Redirect /login?redirect=/cart
 end
-deactivate API
-deactivate UI
+
+API -> API : Gắn req.user & validate CreateOrderDto
+
+break DTO không hợp lệ (HTTP 400)
+    API --> UI : 400 Bad Request
+    UI --> C : Báo lỗi, giữ nguyên giỏ hàng
+end
+
+API -> DB ++ : Dọn đơn PENDING quá hạn (5-6p)
+DB --> API -- : OK
+
+API -> DB ++ : BEGIN $transaction (retry OCC x3)
+API -> DB : Đọc Product, Recipe, Stock, Topping, Voucher
+DB --> API : stock, version, giá, voucher
+
+break Hết kho / ngưng bán / lỗi OCC sau 3 lần thử (E3)
+    API -> DB : ROLLBACK
+    DB --> API : Đã hoàn tác
+    API --> UI : 400 / 409 Conflict
+    UI --> C : Báo đỏ, yêu cầu chỉnh giỏ
+end
+
+API -> DB : Trừ Ingredient.stock; version += 1
+API -> DB : INSERT Order (PENDING) & Items
+API -> DB : COMMIT
+DB --> API -- : orderId, total
+API --> UI -- : 201 Created (orderId, total)
+
+UI -> UI : startCheckout(5p) & sync /me, /orders/:id
+UI --> C -- : Hiện /checkout (đếm ngược 5 phút)
+
+opt Khách hủy giữ đơn hoặc hết 5 phút
+    C -> UI ++ : Bấm quay lại /cart (hoặc hết 5 phút)
+    UI -> API ++ : PATCH /api/orders/:id/cancel
+    API -> DB ++ : Order -> CANCELLED & hoàn Ingredient.stock
+    DB --> API -- : OK
+    API --> UI -- : 200 OK (CANCELLED)
+    UI -> UI : restoreCheckoutToCart()
+    UI --> C -- : Hoàn món về /cart
+end
+
+== 2. Thanh toán PayOS / MoMo, Idempotency & Đồng bộ kết quả ==
+C -> UI ++ : Chọn VIETQR / MOMO, bấm "Thanh toán"
+
+break Nhánh A: Đơn 0đ / Mock (POST /api/payments)
+    UI -> UI : Sinh idempotencyKey (UUID v4)
+    UI -> API ++ : POST /api/payments (orderId, idempotencyKey)
+    API -> API : Verify JWT & assertOrderAccess()
+    API -> DB ++ : Tìm Payment theo idempotencyKey
+    DB --> API -- : Kết quả tra cứu
+    alt Key đã tồn tại (A2 - chống trừ trùng)
+        API --> UI : 200 OK (idempotent: true, kết quả cũ)
+        UI --> C : Hoàn tất theo kết quả cũ
+    else Key chưa tồn tại
+        API -> DB ++ : markOrderAsPaid() ($transaction):\nOrder->PAID, Payment, +loyaltyPoints
+        DB --> API -- : OK (PAID, pointsEarned)
+        API --> UI : 200 OK (PAID, pointsEarned)
+        UI -> UI : clearCheckoutItems(), clearActiveCart()
+        UI --> C : Redirect /orders/:id?status=PAID
+    end
+    deactivate API
+end
+
+UI -> API ++ : POST /api/payments/create-payos-link | momo-payment
+API -> API : Verify JWT, assertOrderAccess()\nGọi PayOS SDK / MoMo API (HMAC, timeout 10s)
+
+break Timeout cổng MoMo > 10s (E5)
+    API --> UI : 504 Gateway Timeout (giữ PENDING)
+    UI --> C : Báo timeout, cho phép thử lại
+end
+
+break Cổng thanh toán lỗi / từ chối (E4)
+    API --> UI : 400 Bad Request
+    UI --> C : Báo lỗi, giữ /checkout để thử lại
+end
+
+API --> UI -- : 201 Created (checkoutUrl / payUrl)
+UI --> C -- : Redirect PayOS / MoMo (hoặc Modal QR)
+
+opt Nhận Webhook PayOS / MoMo IPN (bất đồng bộ)
+    API -> API ++ : Nhận Webhook/IPN, verify chữ ký HMAC & số tiền
+    API -> DB ++ : markOrderAsPaid() ($transaction):\nupdateMany Order->PAID, Payment, +loyaltyPoints
+    DB --> API -- : COMMIT OK
+    deactivate API
+end
+
+C -> UI ++ : Quét QR xong / quay về từ cổng thanh toán
+
+break Khách hủy hoặc hết hạn trên cổng PayOS
+    UI -> API ++ : PATCH /api/orders/:id/cancel
+    API -> DB ++ : Order -> CANCELLED & hoàn Ingredient.stock
+    DB --> API -- : OK
+    API --> UI -- : 200 OK
+    UI -> UI : restoreCheckoutToCart()
+    UI --> C : Báo hủy & hoàn món về /cart
+end
+
+UI -> API ++ : POST /api/payments/payos-verify (polling 3s)
+API -> API : Đối soát PayOS (nếu đơn chưa PAID)
+API -> DB ++ : Đọc / cập nhật Order (PAID)
+DB --> API -- : Order (PAID)
+API --> UI -- : 200 OK (isPaid: true)
+
+UI -> UI : clearActiveCart(), clearCheckoutItems()
+UI --> C -- : Hiện /orders/:id ("Đặt hàng thành công!")
 @enduml

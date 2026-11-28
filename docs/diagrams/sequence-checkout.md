@@ -3,7 +3,7 @@
 > **Dự án**: BrewLite – Coffee Ordering System  
 > **Học phần**: Công nghệ Phần mềm (Software Engineering) – Assignment 2  
 > **Nhiệm vụ**: **Task 2.2 – Sequence Diagram cho Use-Case Trọng Tâm (Task 1.3)**  
-> **Phiên bản**: 1.0 (Chuẩn UML 2.0 Quốc Tế)  
+> **Phiên bản**: 2.0 (Đồng bộ 100% với mã nguồn thực tế & chuẩn UML 2.0)  
 > **Tệp mã nguồn PlantUML**: [`docs/diagrams/sequence-checkout.puml`](./sequence-checkout.puml)  
 > **Tệp ảnh Vector SVG**: [`docs/diagrams/sequence-checkout.svg`](./sequence-checkout.svg)  
 
@@ -11,14 +11,15 @@
 
 ## 1. Giới thiệu tổng quan
 
-Tài liệu này hiện thực hóa **Task 2.2** trong khuôn khổ Assignment 2, mô hình hóa chi tiết trình tự tương tác thời gian thực giữa các thành phần kiến trúc hệ thống BrewLite khi thực thi Use-Case trọng tâm **"Đặt và thanh toán đơn hàng"** (đã được đặc tả tại Task 1.3).
+Tài liệu này hiện thực hóa **Task 2.2** trong khuôn khổ Assignment 2, mô hình hóa chính xác trình tự tương tác thời gian thực giữa các thành phần kiến trúc hệ thống BrewLite khi thực thi Use-Case trọng tâm **"Đặt và thanh toán đơn hàng"** (đã được đặc tả tại Task 1.3) theo đúng mã nguồn triển khai thực tế.
 
 Sơ đồ thể hiện đầy đủ:
-- **5 Lifelines chuẩn kiến trúc**: `Customer` $\rightarrow$ `Next.js UI` $\rightarrow$ `NestJS API` $\rightarrow$ `Database (PostgreSQL / Prisma)` $\rightarrow$ `Payment Service (PayOS / MoMo)`.
-- **Thứ tự gọi API và cấu trúc Request / Response**: Tuân thủ chuẩn RESTful API và JWT Bearer Authentication.
-- **Tính toàn vẹn dữ liệu (ACID Transaction)**: Mở transaction nguyên tử kiểm tra tồn kho bằng khóa lạc quan (`version`), trừ kho và tạo đơn `PENDING`.
-- **Chống trừ tiền trùng lặp (Idempotency Key)**: Kiểm tra khóa Idempotency trước khi gọi Cổng thanh toán, trả về kết quả cũ nếu trùng lặp.
-- **Các nhánh xử lý điều kiện (alt blocks)**: Thanh toán thành công (`PAID`, cộng điểm `loyaltyPoints`), thanh toán thất bại (`PAYMENT_FAILED`, hoàn trả tồn kho `Stock Rollback`), và timeout mạng (`504 Gateway Timeout`).
+- **4 Lifelines nội bộ chuẩn kiến trúc**: `Customer` $\rightarrow$ `Next.js UI` $\rightarrow$ `NestJS API` $\rightarrow$ `Database (PostgreSQL / Prisma)` (các lời gọi tích hợp tới cổng PayOS/MoMo được gom gọn trong xử lý của `NestJS API`).
+- **Kiểm tra giỏ hàng, Voucher & Tạo đơn giữ kho 5 phút ngay từ `/cart`**: Xác thực JWT (`JwtAuthGuard`), kiểm tra tồn kho sơ bộ ở Client (`hasOverStockItem`), áp dụng mã khuyến mãi (`Promotion`), dọn đơn `PENDING` quá hạn và thực thi `prisma.$transaction` (có retry OCC tối đa 3 lần).
+- **Cơ chế hủy giữ đơn & hoàn kho (`Stock Rollback`)**: Khi hết 5 phút đếm ngược trên `/checkout`, khách bấm quay lại `/cart`, hoặc hủy từ cổng PayOS, hệ thống gọi `PATCH /api/orders/:id/cancel` để chuyển đơn sang `CANCELLED` và hoàn trả `Ingredient.stock`.
+- **Thanh toán đa phương thức & chống trùng lặp hai lớp**:
+  - **Đơn 0đ / Thanh toán mô phỏng (`POST /api/payments`)**: Dùng `idempotencyKey` (UUID v4) trong request body, trả kết quả cũ (`idempotent: true`) nếu gửi trùng.
+  - **PayOS VietQR / Ví MoMo (`create-payos-link`, `momo-payment`)**: Luồng bất đồng bộ gồm tạo link/QR $\rightarrow$ khách thanh toán trên cổng $\rightarrow$ Webhook/IPN có xác thực chữ ký số (`payOS.webhooks.verify` / `HMAC-SHA256`) kết hợp `payos-verify` polling, và chống race condition bằng `tx.order.updateMany` có điều kiện trạng thái trong `markOrderAsPaid()`.
 
 ---
 
@@ -34,43 +35,52 @@ Sơ đồ thể hiện đầy đủ:
 
 | Lifeline | Loại | Vai trò & Trách nhiệm trong hệ thống |
 | :--- | :--- | :--- |
-| **Customer** | Actor | Người dùng cuối tương tác trực tiếp trên trình duyệt, duyệt giỏ hàng, chọn phương thức và xác nhận thanh toán. |
-| **Next.js UI** | Client Application | Ứng dụng Frontend (React/Next.js App Router, Zustand Store, Tailwind CSS): quản lý giỏ hàng ở LocalStorage, kiểm tra sơ bộ token, sinh `idempotencyKey` UUID v4, điều hướng màn hình. |
-| **NestJS API** | Backend Service | Máy chủ ứng dụng trung tâm: xác thực JWT (`JwtAuthGuard`), validate DTO, điều phối nghiệp vụ tạo đơn, quản lý transaction CSDL và kết nối Cổng thanh toán. |
-| **Database** | Persistence Layer | Cơ sở dữ liệu quan hệ PostgreSQL truy xuất qua Prisma ORM: thực thi Atomic Transaction (`$transaction`), kiểm soát tồn kho (`stock`), khóa lạc quan (`version`), lưu trữ đơn hàng và thông tin thanh toán. |
-| **Payment Service** | External Gateway | Cổng thanh toán trực tuyến mô phỏng (PayOS / MoMo): xử lý trừ tiền từ tài khoản/ví khách hàng, phản hồi mã giao dịch `transactionId` hoặc từ chối thanh toán. |
+| **Customer** | Actor | Người dùng cuối tương tác trên trình duyệt: duyệt giỏ hàng, áp dụng voucher, bấm thanh toán, chọn phương thức và quét mã QR / xác nhận trên ứng dụng ngân hàng hoặc MoMo. |
+| **Next.js UI** | Client Application | Ứng dụng Frontend (`apps/web`, Next.js App Router + Zustand Store persisted trên `localStorage`): quản lý giỏ hàng (`useCartStore`) và token (`useAuthStore`), kiểm tra tồn kho sơ bộ, giữ phiên đếm ngược 5 phút (`useCheckoutTimer`), sinh `idempotencyKey` UUID v4 cho đơn 0đ/mock, redirect cổng thanh toán và polling đối soát kết quả. |
+| **NestJS API** | Backend Service | Máy chủ ứng dụng trung tâm (`apps/api`): xác thực JWT (`JwtAuthGuard`), validate DTO (`ValidationPipe`), kiểm tra quyền sở hữu đơn (`assertOrderAccess`), quản lý transaction trừ/hoàn kho nguyên liệu, kết nối PayOS/MoMo và xác thực chữ ký Webhook/IPN. |
+| **Database** | Persistence Layer | Cơ sở dữ liệu PostgreSQL truy xuất qua Prisma ORM: thực thi Atomic Transaction (`$transaction`), quản lý tồn kho nguyên liệu (`Ingredient.stock`), khóa lạc quan (`Product.version`), bảng `Order`, `OrderItem`, `OrderItemTopping`, `Promotion`, `Payment` và `LoyaltyTransaction`. |
 
 ---
 
 ## 4. Đặc tả chi tiết các giai đoạn tương tác
 
-### Giai đoạn 1: Bắt đầu đặt hàng & Kiểm tra phiên đăng nhập (JWT)
-1. **Khách hàng** bấm nút *"Thanh toán"* trên giao diện giỏ hàng (`/cart`), có thể đã áp dụng mã giảm giá (`voucherCode`).
-2. **Next.js UI** kiểm tra tính hợp lệ của giỏ hàng và sự tồn tại của JWT token trong `LocalStorage` (`useAuthStore`):
-   - **Nhánh E1 (Giỏ hàng rỗng)**: Hiển thị giao diện giỏ hàng trống và nút khám phá Menu.
-   - **Nhánh E2 (Chưa đăng nhập / Token thiếu)**: Chuyển hướng người dùng sang trang `/login?redirect=/cart`, lưu giữ nguyên giỏ hàng.
-   - **Nhánh Hợp lệ**: Gửi request tạo đơn hàng `POST /api/orders` để giữ tồn kho trước khi chuyển sang `/checkout`.
+### Giai đoạn 1: Kiểm tra giỏ hàng, JWT & Tạo đơn giữ kho 5 phút (`/cart` $\rightarrow$ `/checkout`)
+1. **(Tùy chọn) Áp dụng Voucher**: Trên `/cart`, khách nhập mã khuyến mãi và gọi `GET /api/orders/voucher/:code?subtotal=...` để tra cứu bảng `Promotion`.
+2. **Kiểm tra điều kiện phía Client**: Khi khách bấm *"Thanh toán"*, `Next.js UI` đọc `useCartStore` và `useAuthStore` trong `localStorage`:
+   - **Nhánh E1 (Giỏ hàng rỗng)**: Hiển thị trạng thái giỏ hàng trống (Empty State).
+   - **Nhánh vượt tồn kho (`hasOverStockItem`)**: Khóa nút và cảnh báo đỏ yêu cầu điều chỉnh số lượng.
+   - **Nhánh E2 (Chưa đăng nhập / thiếu token)**: Chuyển hướng sang `/login?redirect=/cart`, giữ nguyên giỏ hàng.
+3. **Tạo đơn giữ kho trong Atomic Transaction (`POST /api/orders`)**:
+   - `Next.js UI` gửi `POST /api/orders` kèm Bearer JWT, danh sách `items` và `voucherCode?`.
+   - `NestJS API` xác thực chữ ký & hạn JWT qua `JwtAuthGuard`: nếu `401 Unauthorized`, UI xóa token (`logout()`) và chuyển hướng `/login?redirect=/cart`.
+   - Sau khi validate `CreateOrderDto` (`ValidationPipe`), `OrdersService.create()` tự dọn các đơn `PENDING` quá hạn (5–6 phút) rồi mở `prisma.$transaction` (tự retry tối đa 3 lần khi xung đột OCC):
+     - Đọc `Product` (`status`, `version`), công thức `ProductRecipeItem` + `Ingredient.stock`, `Topping` và `Promotion`.
+     - **Nhánh E3 (Thiếu nguyên liệu / món ngưng phục vụ / xung đột `version` sau 3 lần thử)**: `ROLLBACK` 100%, trả về `400` / `409 Conflict`.
+     - **Nhánh hợp lệ**: Trừ `Ingredient.stock` nguyên tử, tăng `Product.version += 1` (OCC), tự tính lại đơn giá & chiết khấu phía server, tạo `Order (PENDING)`, `OrderItem`, `OrderItemTopping` và `COMMIT`, trả `201 Created (orderId, total)`.
+4. **Mở `/checkout` & cơ chế hủy giữ đơn (5 phút)**:
+   - UI gọi `startCheckout(5 phút, orderId)`, chuyển sang `/checkout`, đồng bộ `GET /api/auth/me` & `GET /api/orders/:id` và bật đồng hồ đếm ngược 5 phút.
+   - Nếu hết 5 phút hoặc khách bấm *"Quay lại giỏ hàng"*, UI gọi `PATCH /api/orders/:id/cancel` để chuyển đơn sang `CANCELLED`, hoàn trả `Ingredient.stock` trong `$transaction` và khôi phục giỏ hàng (`restoreCheckoutToCart()`).
 
-### Giai đoạn 2: Tạo đơn hàng và Trừ tồn kho nguyên liệu trong Atomic Transaction
-1. **Next.js UI** gửi yêu cầu `POST /api/orders` kèm Bearer JWT Token, danh sách sản phẩm (`items`) và `voucherCode` (nếu có).
-2. **NestJS API** thực thi `JwtAuthGuard` để verify chữ ký và hạn dùng của token:
-   - Nếu token sai hoặc hết hạn $\rightarrow$ Trả về `401 Unauthorized`.
-3. Khi token hợp lệ, NestJS trích xuất `userId` gán vào `Request.user`, validate DTO (`CreateOrderDto`) và dọn dẹp các đơn `PENDING` quá hạn (6 phút).
-4. NestJS API mở Transaction nguyên tử: `BEGIN prisma.$transaction`:
-   - Truy vấn công thức `ProductRecipeItem` theo kích cỡ và kiểm tra tồn kho nguyên liệu `Ingredient.stock` cùng `Product.version`.
-   - **Nhánh E3 (Hết nguyên liệu hoặc xung đột version)**: `ROLLBACK` transaction 100%, trả về `400 / 409 Conflict`.
-   - **Nhánh Đủ tồn kho**: Trừ `Ingredient.stock` và tăng `Product.version` theo Optimistic Lock (`WHERE id = :id AND version = :v`), chèn bản ghi `Order` ở trạng thái `PENDING` cùng `OrderItem` và `OrderItemTopping`.
-   - `COMMIT` transaction, trả về `201 Created` kèm `orderId` và `total`. UI chuyển sang `/checkout` với đồng hồ đếm ngược 5 phút.
-
-### Giai đoạn 3: Xử lý thanh toán, Idempotency và Đồng bộ kết quả
-1. Trên trang `/checkout`, **Khách hàng** chọn phương thức (`WALLET` / `CARD` / `PayOS` / `MoMo`) và bấm *"Xác nhận thanh toán"*. **Next.js UI** sinh `idempotencyKey` (UUID v4) và gửi yêu cầu `POST /api/payments` kèm `orderId`, `method`, `amount`, `idempotencyKey`.
-2. **NestJS API** kiểm tra `idempotencyKey` trong Database:
-   - **Nhánh A2 (Idempotency Key đã tồn tại trong CSDL)**: Trả về ngay kết quả giao dịch cũ (`idempotent: true`), **tuyệt đối không gọi Cổng thanh toán lần 2** và không trừ tiền lặp lại.
-   - **Nhánh Idempotency Key chưa tồn tại**: Xử lý thanh toán mô phỏng hoặc chuyển tiếp sang Cổng thanh toán (`PayOS / MoMo`).
-3. **Xử lý kết quả giao dịch**:
-   - **Trường hợp Thành công (SUCCESS)**: NestJS API mở transaction lưu bản ghi `Payment`, cập nhật `Order` sang `PAID`, tự động cộng điểm thưởng `loyaltyPoints` vào tài khoản khách hàng và ghi log `LoyaltyTransaction`. Next.js UI gọi `clearCart()` và điều hướng sang `/orders/:id`.
-   - **Trường hợp Bị hủy / Quá hạn / Thất bại (Nhánh E4)**: Khi khách hủy giữ đơn (`PATCH /api/orders/:id/cancel`) hoặc thanh toán lỗi/quá hạn, hệ thống mở Transaction hoàn trả `Ingredient.stock` (Stock Rollback), cập nhật `Order` sang `CANCELLED` / `PAYMENT_FAILED`, và hoàn món lại vào giỏ hàng (`/cart`).
-   - **Trường hợp Mất kết nối / Hết thời gian chờ (Gateway Timeout - Nhánh E5)**: Đơn hàng được giữ nguyên trạng thái `PENDING` chờ đối soát hoặc thử lại với cùng mã `idempotencyKey`.
+### Giai đoạn 2: Thanh toán PayOS / MoMo, Idempotency & Đồng bộ kết quả (`/checkout` $\rightarrow$ `/orders/:id`)
+1. Trên trang `/checkout`, khách hàng chọn phương thức (`VIETQR` hoặc `MOMO`) và bấm *"Thanh toán ngay"*:
+   - **Nhánh A – Đơn hàng 0đ hoặc thanh toán mô phỏng (`POST /api/payments`)**:
+     - `Next.js UI` sinh `idempotencyKey` (UUID v4) gửi trong body `POST /api/payments`.
+     - `NestJS API` kiểm tra quyền chủ đơn (`assertOrderAccess`) và tra `Payment` theo `idempotencyKey`:
+       - **Nhánh A2 (Key đã tồn tại)**: Trả ngay kết quả cũ (`idempotent: true`), không xử lý lần 2.
+       - **Nhánh Key mới**: Gọi `markOrderAsPaid()` trong `$transaction`, trả `200 OK` $\rightarrow$ UI xóa giỏ hàng và chuyển sang `/orders/:id?status=PAID`.
+   - **Nhánh B – Thanh toán VietQR (PayOS) / Ví MoMo**:
+     - `Next.js UI` gọi `POST /api/payments/create-payos-link` hoặc `POST /api/payments/momo-payment` kèm Bearer JWT và `orderId`.
+     - `NestJS API` kiểm tra `assertOrderAccess()`, gọi PayOS SDK / MoMo API (MoMo có `AbortController` timeout 10 giây):
+       - **Nhánh E5 (Timeout MoMo quá 10s)**: Trả `504 Gateway Timeout`, đơn giữ nguyên `PENDING` để khách thử lại.
+       - **Nhánh E4 (Cổng thanh toán lỗi / từ chối)**: Trả `400 Bad Request`, UI báo lỗi và giữ phiên `/checkout` để thử lại hoặc đổi phương thức.
+       - **Nhánh thành công**: Trả `checkoutUrl` / `payUrl` $\rightarrow$ UI redirect sang cổng PayOS/MoMo (hoặc mở Modal QR + polling `GET /api/orders/:id` mỗi 2.5 giây cho MoMo).
+2. **Xác nhận bất đồng bộ & cập nhật `PAID` nguyên tử**:
+   - Nếu khách hủy/hết hạn trên cổng PayOS, PayOS redirect về `/cart?status=cancelled` $\rightarrow$ UI gọi `PATCH /api/orders/:id/cancel` hoàn trả tồn kho và khôi phục giỏ hàng.
+   - Khi khách chuyển tiền thành công:
+     - **Webhook / IPN**: PayOS gọi `POST /api/payments/payos-webhook` (xác thực qua `payOS.webhooks.verify`) hoặc MoMo gọi `POST /api/payments/momo-ipn` (xác thực chữ ký `HMAC-SHA256` bằng `crypto.timingSafeEqual`).
+     - **Verify / Polling chủ động**: Khi redirect về `/orders/:id`, UI gọi `POST /api/payments/payos-verify` (và polling mỗi 3 giây nếu đơn còn `PENDING`).
+     - Cả hai luồng đều đi qua `markOrderAsPaid()` trong `prisma.$transaction`: dùng `tx.order.updateMany({ where: { id, status: { in: [PENDING, PAYMENT_FAILED] } } })` để chống race condition, lưu `Payment (SUCCESS)`, cộng `User.loyaltyPoints += floor(total / 10000)` và ghi log `LoyaltyTransaction (EARN)`.
+     - UI gọi `clearActiveCart()` + `clearCheckoutItems()` và hiển thị màn hình *"Đặt hàng thành công!"* (`PAID`).
 
 ---
 
@@ -78,9 +88,9 @@ Sơ đồ thể hiện đầy đủ:
 
 | Mã AC | Tiêu chí kỹ thuật trong sơ đồ | Kết quả kiểm chứng trên Sequence Diagram |
 | :--- | :--- | :--- |
-| **AC-INT-01** | Tạo đơn trong Atomic Transaction | Thể hiện qua `BEGIN prisma.$transaction` $\rightarrow$ trừ `Ingredient.stock` & tăng `Product.version` $\rightarrow$ `INSERT Order` $\rightarrow$ `COMMIT`. |
-| **AC-INT-02** | Chống bán âm kho (Optimistic Lock) | Thể hiện qua nhánh hết nguyên liệu / xung đột `version` $\rightarrow$ `ROLLBACK` $\rightarrow$ `400/409 Conflict`. |
-| **AC-INT-03** | Chống trừ tiền trùng (Idempotency) | Thể hiện qua nhánh kiểm tra `idempotencyKey đã tồn tại` $\rightarrow$ trả về kết quả cũ, không gọi Payment Service. |
-| **AC-INT-04** | Tích lũy điểm thưởng khi thanh toán | Thể hiện qua bước cập nhật `User.loyaltyPoints += floor(total / 10000)` và ghi `LoyaltyTransaction` trong transaction sau khi `PAID`. |
-| **AC-INT-05** | Hoàn trả tồn kho khi hủy/thanh toán lỗi | Thể hiện qua `Stock Rollback` hoàn trả `Ingredient.stock` khi đơn chuyển `CANCELLED` / `PAYMENT_FAILED`. |
-| **AC-E2E-01** | Phản hồi thông suốt cho người dùng | Toàn bộ các nhánh đều có thông điệp phản hồi rõ ràng về Next.js UI để thông báo cho Customer. |
+| **AC-INT-01** | Tạo đơn trong Atomic Transaction | Thể hiện qua `BEGIN prisma.$transaction` $\rightarrow$ trừ `Ingredient.stock` & tăng `Product.version` $\rightarrow$ `INSERT Order (PENDING)` $\rightarrow$ `COMMIT`. |
+| **AC-INT-02** | Chống bán âm kho (Optimistic Lock) | Thể hiện qua nhánh thiếu nguyên liệu / xung đột `version` (retry tối đa 3 lần) $\rightarrow$ `ROLLBACK` $\rightarrow$ `400 / 409 Conflict`. |
+| **AC-INT-03** | Chống trừ tiền & duyệt đơn trùng lặp | Hai lớp: kiểm tra `idempotencyKey` trong `POST /api/payments` (đơn 0đ/mock) và `tx.order.updateMany` kèm điều kiện trạng thái trong `markOrderAsPaid()` cho Webhook/Verify PayOS & MoMo. |
+| **AC-INT-04** | Tích lũy điểm thưởng khi thanh toán | Thể hiện qua cập nhật `User.loyaltyPoints += floor(total / 10000)` và ghi `LoyaltyTransaction (EARN)` trong cùng transaction `markOrderAsPaid()`. |
+| **AC-INT-05** | Hoàn trả tồn kho khi hủy / hết hạn 5 phút | Thể hiện qua luồng `PATCH /api/orders/:id/cancel` $\rightarrow$ `Order -> CANCELLED` & hoàn trả `Ingredient.stock`, đồng thời khôi phục giỏ hàng `/cart`. |
+| **AC-E2E-01** | Phản hồi thông suốt cho người dùng | Toàn bộ nhánh thành công, lỗi xác thực (`401`), lỗi dữ liệu/tồn kho (`400/409`), timeout (`504`) và hủy giữ đơn đều có phản hồi rõ ràng về Next.js UI. |

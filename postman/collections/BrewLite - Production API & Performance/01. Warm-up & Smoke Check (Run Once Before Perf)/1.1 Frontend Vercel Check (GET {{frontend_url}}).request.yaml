@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{frontend_url}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Frontend Vercel responds 200 OK', function () {
+          pm.response.to.have.status(200);
+      });
+      pm.test('HTML contains BrewLite title', function () {
+          pm.expect(pm.response.text()).to.include('BrewLite');
+      });
+    language: text/javascript
+order: 1000

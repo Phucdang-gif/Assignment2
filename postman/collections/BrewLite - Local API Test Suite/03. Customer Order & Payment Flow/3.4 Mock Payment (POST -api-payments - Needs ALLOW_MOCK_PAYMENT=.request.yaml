@@ -1,0 +1,37 @@
+$kind: http-request
+name: 3.4 Mock Payment (POST /api/payments - Needs ALLOW_MOCK_PAYMENT=true)
+url: "{{base_url}}/api/payments"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "orderId": {{order_id}},
+      "amount": {{order_total}},
+      "method": "WALLET",
+      "idempotencyKey": "{{idempotency_key}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{access_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 403) {
+          pm.test('Mock payment disabled unless ALLOW_MOCK_PAYMENT=true in docker-compose.yml', function () {
+              pm.response.to.have.status(403);
+          });
+      } else {
+          pm.test('Mock payment succeeded (200 or 201)', function () {
+              pm.expect(pm.response.code).to.be.oneOf([200, 201]);
+          });
+          pm.test('Order status updated to PAID', function () {
+              const json = pm.response.json();
+              pm.expect(json.order.status).to.eql('PAID');
+          });
+      }
+    language: text/javascript
+order: 4000

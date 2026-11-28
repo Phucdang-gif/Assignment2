@@ -1,0 +1,4 @@
+$kind: collection
+name: 06. Performance - Auth & Order Concurrency (Cần login 2.2 trước)
+description: Stress test API đọc có JWT + ghi DB / Optimistic Locking (tạo đơn rồi hủy ngay để hoàn kho nguyên liệu). Chạy request '2.2 Login Customer' 1 lần trước để có {{access_token}}.
+order: 6000

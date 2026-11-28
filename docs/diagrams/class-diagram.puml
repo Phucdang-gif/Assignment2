@@ -6,6 +6,8 @@ skinparam roundcorner 6
 skinparam defaultFontName "Segoe UI", Arial, sans-serif
 skinparam defaultFontSize 11
 skinparam linetype ortho
+skinparam nodesep 55
+skinparam ranksep 55
 
 hide circle
 
@@ -30,14 +32,14 @@ skinparam enum {
 title SƠ ĐỒ LỚP MIỀN NGHIỆP VỤ HỆ THỐNG BREWLITE (DOMAIN CLASS DIAGRAM)\nMã định danh: Class-01 | Chuẩn UML 2.5 (Task 2.3)
 
 ' ==========================================================
-' 1. CÁC THỰC THỂ CỐT LÕI (CORE DOMAIN ENTITIES - TƯƠNG THÍCH SEED & SCHEMA)
+' 1. CÁC THỰC THỂ CỐT LÕI (CORE DOMAIN ENTITIES - ĐỒNG BỘ SCHEMA & CODE)
 ' ==========================================================
 
 class User {
     + id: BigInt [PK]
-    + fullName: String
+    + fullName: String [Nullable]
     + email: String [Unique]
-    + phone: String [Unique]
+    + phone: String [Unique, Nullable]
     + passwordHash: String
     + loyaltyPoints: Int = 0
     + role: user_role = customer
@@ -46,7 +48,7 @@ class User {
     --
     + verifyPassword(plain: String): Boolean
     + addLoyaltyPoints(pts: Int): Void
-    + deductLoyaltyPoints(pts: Int): Boolean
+    + revokeLoyaltyPoints(pts: Int): Void
 }
 
 class Category {
@@ -54,8 +56,6 @@ class Category {
     + name: String [Unique]
     + createdAt: DateTime
     + updatedAt: DateTime
-    --
-    + getActiveProducts(): List<Product>
 }
 
 class Product {
@@ -63,15 +63,15 @@ class Product {
     + categoryId: Int [FK, Nullable]
     + name: String
     + price: Decimal(12,2)
-    + imageUrl: String
-    + description: String
+    + imageUrl: String [Nullable]
+    + description: String [Nullable]
     + version: Int = 0 {Optimistic Lock}
     + status: ProductStatus = active
     + createdAt: DateTime
     + updatedAt: DateTime
     --
     + isAvailable(): Boolean
-    + calculateStock(size: product_size): Int
+    + calculateStock(size?: product_size): Int
     + checkStock(size: product_size, qty: Int): Boolean
     + deductIngredients(size: product_size, qty: Int): Boolean
 }
@@ -96,7 +96,7 @@ class Ingredient {
     --
     + hasEnoughStock(required: Int): Boolean
     + deductStock(amount: Int): Boolean
-    + restock(amount: Int): Void
+    + restoreStock(amount: Int): Void
 }
 
 class ProductRecipeItem {
@@ -124,7 +124,7 @@ class Order {
     + updatedAt: DateTime
     --
     + calculateTotal(): Decimal
-    + applyPromotion(promo: Promotion): Void
+    + applyDiscounts(tierPct: Int, promo?: Promotion): Void
     + transitionTo(newStatus: order_status): Boolean
     + cancelAndRollback(): Void
 }
@@ -133,7 +133,7 @@ class OrderItem {
     + id: BigInt [PK]
     + orderId: BigInt [FK]
     + productId: BigInt [FK]
-    + size: product_size = M
+    + size: product_size
     + qty: Int >= 1
     + unitPrice: Decimal(12,2) = 0
     + lineTotal: Decimal(12,2)
@@ -150,11 +150,11 @@ class OrderItemTopping {
 class Payment {
     + id: BigInt [PK]
     + orderId: BigInt [FK]
-    + idempotencyKey: String [Unique, UUIDv4]
+    + idempotencyKey: String [Unique]
     + amount: Decimal(12,2)
     + method: payment_method
     + status: payment_status = SUCCESS
-    + transactionRef: String
+    + transactionRef: String [Nullable]
     + createdAt: DateTime
     --
     + processPayment(): Boolean
@@ -164,7 +164,7 @@ class Payment {
 class Promotion {
     + id: BigInt [PK]
     + code: String [Unique]
-    + description: String
+    + description: String [Nullable]
     + discountType: discount_type
     + discountValue: Decimal(12,2)
     + minOrderValue: Decimal(12,2) = 0
@@ -185,7 +185,7 @@ class LoyaltyTransaction {
     + points: Int
     + type: loyalty_type
     + balanceAfter: Int
-    + reason: String
+    + reason: String [Nullable]
     + createdAt: DateTime
     --
     + recordTransaction(): Void
@@ -248,22 +248,22 @@ enum "<<enumeration>>\nloyalty_type" as loyalty_type {
 ' 3. QUAN HỆ CẤU TRÚC GIỮA CÁC THỰC THỂ (ASSOCIATION & COMPOSITION)
 ' ==========================================================
 
-Category "0..1" --> "0..*" Product
-OrderItem "0..*" --> "1" Product
+Category "0..1" --> "0..*" Product : phân loại
+OrderItem "0..*" --> "1" Product : tham chiếu
 
-Product "1" *-- "1..*" ProductRecipeItem
-Ingredient "1" <-- "0..*" ProductRecipeItem
+Product "1" *-- "0..*" ProductRecipeItem : có công thức
+Ingredient "1" <-- "0..*" ProductRecipeItem : sử dụng
 
-User "1" --> "0..*" Order
-User "1" --> "0..*" LoyaltyTransaction
+User "1" --> "0..*" Order : đặt
+User "1" --> "0..*" LoyaltyTransaction : sở hữu
 
-Order "1" *-- "1..*" OrderItem
-OrderItem "1" *-- "0..*" OrderItemTopping
-Topping "1" <-- "0..*" OrderItemTopping
+Order "1" *-- "1..*" OrderItem : bao gồm
+OrderItem "1" *-- "0..*" OrderItemTopping : kèm
+Topping "1" <-- "0..*" OrderItemTopping : chọn
 
-Order "1" --> "0..*" Payment
-Promotion "0..1" ..> "0..*" Order : applies discount to
-Order "0..1" --> "0..1" LoyaltyTransaction : creates
+Order "1" --> "0..*" Payment : thanh toán qua
+Promotion "0..1" --> "0..*" Order : áp dụng cho
+Order "0..1" --> "0..*" LoyaltyTransaction : phát sinh
 
 ' ==========================================================
 ' 4. MỐI QUAN HỆ SỬ DỤNG ENUM (DEPENDENCY ARROWS)

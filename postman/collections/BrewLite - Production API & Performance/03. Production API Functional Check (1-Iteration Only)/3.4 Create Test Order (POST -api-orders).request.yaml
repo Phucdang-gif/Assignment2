@@ -1,0 +1,35 @@
+$kind: http-request
+name: 3.4 Create Test Order (POST /api/orders)
+url: "{{base_url}}/api/orders"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "items": [
+        {
+          "productId": 1,
+          "size": "S",
+          "qty": 1
+        }
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{access_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 201', function () {
+          pm.response.to.have.status(201);
+      });
+      pm.test('Saves order_id and order_total', function () {
+          const json = pm.response.json();
+          pm.environment.set('order_id', String(json.orderId));
+          pm.environment.set('order_total', String(json.total));
+      });
+    language: text/javascript
+order: 4000

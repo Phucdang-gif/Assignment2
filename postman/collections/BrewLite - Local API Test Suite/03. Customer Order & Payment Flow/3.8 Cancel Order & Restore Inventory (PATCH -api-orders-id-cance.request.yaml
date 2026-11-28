@@ -1,0 +1,16 @@
+$kind: http-request
+name: 3.8 Cancel Order & Restore Inventory (PATCH /api/orders/:id/cancel)
+url: "{{base_url}}/api/orders/{{cancel_order_id}}/cancel"
+method: PATCH
+auth:
+  type: bearer
+  credentials:
+    token: "{{access_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Cancel returns 200', function () {
+          pm.response.to.have.status(200);
+      });
+    language: text/javascript
+order: 8000

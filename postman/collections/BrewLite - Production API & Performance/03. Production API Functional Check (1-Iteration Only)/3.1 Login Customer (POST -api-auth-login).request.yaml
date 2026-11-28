@@ -1,0 +1,26 @@
+$kind: http-request
+name: 3.1 Login Customer (POST /api/auth/login)
+url: "{{base_url}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "email": "{{customer_email}}",
+      "password": "{{customer_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Login returns 200 or 201', function () {
+          pm.expect(pm.response.code).to.be.oneOf([200, 201]);
+      });
+      pm.test('Saves access_token to environment', function () {
+          const json = pm.response.json();
+          pm.expect(json).to.have.property('access_token');
+          pm.environment.set('access_token', json.access_token);
+      });
+    language: text/javascript
+order: 1000

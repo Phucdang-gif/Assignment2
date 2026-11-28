@@ -18,7 +18,7 @@ Sơ đồ được phân tách thành 5 làn trách nhiệm tương ứng với 
 1. **Khách hàng (Customer)**: Thao tác duyệt món, tùy chọn size/topping, tiến hành đặt hàng, chọn phương thức thanh toán và nhận đồ uống tại quầy.
 2. **Giao diện người dùng (Next.js UI)**: Xử lý hiển thị responsive mobile-first, lưu trữ giỏ hàng và phiên đăng nhập (LocalStorage), sinh mã `idempotencyKey` và chuyển hướng màn hình.
 3. **Backend & Cơ sở dữ liệu (NestJS API & DB)**: Xử lý xác thực JWT, mở Database Transaction (`$transaction`), kiểm tra tồn kho bằng Optimistic Lock (`version`), ghi nhận thanh toán và cộng điểm `loyaltyPoints`.
-4. **Cổng thanh toán (Payment Service)**: Mô phỏng trừ tiền qua Ví điện tử (`WALLET`) hoặc Thẻ (`CARD`), hỗ trợ Idempotency Key chống trừ trùng.
+4. **Cổng thanh toán (Payment Service)**: Xử lý thanh toán qua **VietQR (PayOS)** hoặc **Ví MoMo** (hỗ trợ API mô phỏng `WALLET`/`CARD` khi kiểm thử), kèm Idempotency Key chống trừ trùng.
 5. **Nhân viên quầy (Barista)**: Nhận danh sách đơn hàng đã thanh toán (`PAID`), cập nhật tuần tự `PREPARING` $\rightarrow$ `READY` $\rightarrow$ `COMPLETED`.
 
 ---

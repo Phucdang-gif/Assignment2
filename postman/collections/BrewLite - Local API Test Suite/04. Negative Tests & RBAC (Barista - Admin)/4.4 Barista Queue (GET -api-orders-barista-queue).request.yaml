@@ -1,0 +1,19 @@
+$kind: http-request
+name: 4.4 Barista Queue (GET /api/orders/barista/queue)
+url: "{{base_url}}/api/orders/barista/queue"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{barista_token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+          pm.response.to.have.status(200);
+      });
+      pm.test('Returns array', function () {
+          pm.expect(pm.response.json()).to.be.an('array');
+      });
+    language: text/javascript
+order: 4000
