@@ -337,18 +337,17 @@ Theo khuyến nghị từ đề bài mục 3.3, nhóm lựa chọn use-case có 
     \item Backend tiếp nhận qua \texttt{JwtAuthGuard} và \texttt{ValidationPipe}, mở Database Transaction:
     \begin{itemize}[leftmargin=*]
         \item Kiểm tra khóa Optimistic Locking trên trường \texttt{version} của sản phẩm.
-        \item Kiểm tra số dư tồn kho từng nguyên liệu cấu thành (\texttt{stock >= requiredQty}). Nếu thiếu, ném lỗi \texttt{409 Conflict}.
-        \item Trừ tạm thời tồn kho nguyên liệu (\texttt{stock = stock - requiredQty}).
-        \item Khởi tạo bản ghi \texttt{Order} với trạng thái \texttt{PENDING} và hạn giữ chỗ trong 5 phút (\texttt{expiresAt = now + 5m}).
-        \item Khởi tạo bản ghi \texttt{Payment} với trạng thái \texttt{PENDING} và lưu trữ \texttt{idempotencyKey}.
+        \item Kiểm tra số dư tồn kho từng nguyên liệu cấu thành (\texttt{stock >= requiredQty}). Nếu thiếu, rollback transaction và trả lỗi \texttt{400 / 409 Conflict}.
+        \item Trừ tạm thời tồn kho nguyên liệu (\texttt{stock = stock - requiredQty}) và tăng \texttt{Product.version}.
+        \item Khởi tạo bản ghi \texttt{Order} với trạng thái \texttt{PENDING} (thời hạn giữ chỗ 5 phút được kiểm soát theo \texttt{Order.createdAt} ở Backend và \texttt{checkoutExpiresAt} trong \texttt{cartStore}).
     \end{itemize}
     \item Khách hàng thực hiện quét mã QR bằng ứng dụng ngân hàng hoặc ví MoMo.
-    \item Cổng thanh toán xử lý trừ tiền và gửi Webhook/IPN đến endpoint \texttt{POST /api/payments/webhook}:
+    \item Cổng thanh toán xử lý trừ tiền và gửi Webhook/IPN đến endpoint \path{POST /api/payments/payos-webhook} (PayOS) hoặc \path{POST /api/payments/momo-ipn} (MoMo):
     \begin{itemize}[leftmargin=*]
-        \item Backend xác thực chữ ký số HMAC-SHA256 để chống giả mạo dữ liệu.
-        \item Sử dụng truy vấn nguyên tử \texttt{updateMany} kiểm tra trạng thái: chỉ cập nhật đơn nếu trạng thái đang là \texttt{PENDING}.
-        \item Cập nhật trạng thái đơn hàng sang \texttt{PAID}, thanh toán sang \texttt{SUCCESS}.
-        \item Tự động tính toán và cộng điểm thưởng \texttt{loyaltyPoints} theo tỷ lệ 1 điểm / 10.000 VNĐ.
+        \item Backend xác thực chữ ký số (\texttt{payOS.webhooks.verify} / HMAC-SHA256) để chống giả mạo dữ liệu.
+        \item Sử dụng truy vấn nguyên tử \texttt{updateMany} kiểm tra trạng thái: chỉ cập nhật đơn nếu trạng thái đang là \texttt{PENDING} hoặc \texttt{PAYMENT\_FAILED}.
+        \item Cập nhật trạng thái đơn hàng sang \texttt{PAID}, tạo bản ghi \texttt{Payment} với trạng thái \texttt{SUCCESS}.
+        \item Tự động tính toán và cộng điểm thưởng \texttt{loyaltyPoints} theo tỷ lệ 1 điểm / 10.000 VNĐ và ghi \texttt{LoyaltyTransaction (EARN)}.
     \end{itemize}
     \item Đồng thời tại giao diện Web, Client gọi định kỳ API Verify (\path{POST /api/payments/payos-verify}) mỗi 3 giây. Ngay khi phát hiện đơn đã \texttt{PAID}, giao diện tự động xóa sạch giỏ hàng và chuyển hướng sang trang chi tiết đơn (\path{/orders/[id]}).
     \item Đơn hàng lập tức xuất hiện trên màn hình Barista Dashboard (\texttt{/barista}) để bắt đầu pha chế.
@@ -356,9 +355,9 @@ Theo khuyến nghị từ đề bài mục 3.3, nhóm lựa chọn use-case có 
 
 \textbf{Các luồng ngoại lệ (Exceptions Flow):}
 \begin{itemize}[leftmargin=*]
-    \item \textbf{E1 -- Hết nguyên liệu hoặc lỗi Race Condition (409 Conflict):} Khi hai khách hàng cùng đặt ly cuối cùng, Transaction của khách hàng thứ hai phát hiện tồn kho không đủ hoặc \texttt{version} bị thay đổi. Hệ thống lập tức rollback toàn bộ thao tác, trả về mã lỗi \texttt{409 Conflict} kèm thông báo: \textit{"Một số nguyên liệu trong món đã hết, vui lòng chọn món khác"}.
-    \item \textbf{E2 -- Người dùng chưa đăng nhập khi nhấn thanh toán (401 Unauthorized):} Hệ thống lưu toàn bộ giỏ hàng vào \texttt{localStorage}, chuyển hướng sang \texttt{/login?redirect=/checkout}. Sau khi đăng nhập thành công, khách hàng được điều hướng trở lại đúng trang Checkout mà không phải chọn lại món từ đầu.
-    \item \textbf{E3 -- Thanh toán thất bại, hết hạn 5 phút hoặc người dùng hủy đơn:} Nếu khách hàng nhấn nút "Hủy đơn" trên \texttt{/checkout} hoặc quá thời gian giữ chỗ 5 phút mà chưa thanh toán, Backend tự động kích hoạt logic Rollback: cập nhật trạng thái đơn sang \texttt{CANCELLED}, thanh toán sang \texttt{FAILED}, hoàn trả 100\% số lượng nguyên liệu đã trừ tạm về kho, giữ nguyên giỏ hàng để khách có thể thử lại.
+    \item \textbf{E1 -- Hết nguyên liệu hoặc lỗi Race Condition (400 / 409 Conflict):} Khi hai khách hàng cùng đặt ly cuối cùng, Transaction của khách hàng thứ hai phát hiện tồn kho không đủ hoặc \texttt{version} bị thay đổi (sau tối đa 3 lần retry OCC). Hệ thống lập tức rollback toàn bộ thao tác, trả về mã lỗi \texttt{400 / 409 Conflict} kèm thông báo yêu cầu chỉnh lại giỏ hàng.
+    \item \textbf{E2 -- Người dùng chưa đăng nhập khi nhấn thanh toán (401 Unauthorized):} Hệ thống lưu toàn bộ giỏ hàng vào \texttt{localStorage}, chuyển hướng sang \path{/login?redirect=/cart} (hoặc \path{/login?redirect=/checkout} nếu truy cập thẳng trang thanh toán). Sau khi đăng nhập thành công, khách hàng tiếp tục đặt món mà không bị mất giỏ hàng.
+    \item \textbf{E3 -- Hết hạn 5 phút giữ đơn hoặc người dùng hủy đơn:} Nếu khách hàng bấm quay lại giỏ hàng trên \texttt{/checkout}, hủy trên cổng PayOS, hoặc quá thời gian giữ chỗ 5 phút, Frontend gọi \path{PATCH /api/orders/:id/cancel}: Backend mở transaction chuyển đơn sang \texttt{CANCELLED}, hoàn trả 100\% số lượng nguyên liệu đã trừ tạm về kho (\texttt{Ingredient.stock}), và UI khôi phục món về giỏ hàng (\texttt{restoreCheckoutToCart}).
     \item \textbf{E4 -- Khách hàng nhấn thanh toán nhiều lần hoặc gửi lại request (Idempotency Hit):} Nếu Client gửi lại request \texttt{POST /api/payments} cùng \texttt{idempotencyKey}, Backend kiểm tra khóa duy nhất trong bảng \texttt{Payment}, phát hiện key đã tồn tại và lập tức trả về kết quả thanh toán trước đó kèm cờ \texttt{idempotent: true}, hoàn toàn không trừ tiền hoặc trừ kho lần thứ hai.
     \item \textbf{E5 -- Quá tần suất gọi API (429 Too Many Requests):} Nếu một IP gửi vượt quá 5 request đăng nhập/đăng ký trong vòng 60 giây, \texttt{ThrottlerGuard} trên \texttt{AuthController} sẽ chặn ngay tại tầng Guard và trả về mã HTTP \texttt{429}, ngăn chặn brute-force tài khoản.
     \item \textbf{E6 -- Chữ ký Webhook không hợp lệ (400 Bad Request):} Khi Webhook gửi đến nhưng chữ ký HMAC không khớp với cấu hình \texttt{PAYOS\_CHECKSUM\_KEY} hoặc \texttt{MOMO\_SECRET\_KEY}, hệ thống lập tức từ chối và ghi log cảnh báo bảo mật.
@@ -426,7 +425,7 @@ Sơ đồ hoạt động mô hình hóa luồng nghiệp vụ end-to-end từ l�
     \item \textbf{Nhánh xử lý thanh toán \& Hoàn trả kho (Rollback):}
     \begin{itemize}[leftmargin=*,noitemsep]
         \item \textit{Thanh toán thành công:} Đơn hàng chuyển sang \texttt{PAID}, hệ thống kích hoạt tự động cộng điểm thưởng \texttt{loyaltyPoints} theo tỷ lệ 1 điểm / 10.000 VNĐ, xóa sạch giỏ hàng và chuyển sang trang hoàn tất.
-        \item \textit{Thanh toán thất bại / Quá hạn 5 phút:} Đơn hàng chuyển sang \texttt{CANCELLED}, thanh toán chuyển sang \texttt{FAILED}, hệ thống tự động hoàn trả số lượng nguyên liệu đã trừ tạm thời, giữ nguyên các món trong giỏ hàng để khách có thể thử lại hoặc hủy để hoàn trả tồn kho.
+        \item \textit{Hủy giữ đơn / Quá hạn 5 phút:} Khi khách hủy hoặc hết 5 phút giữ đơn, Frontend gọi \path{PATCH /api/orders/:id/cancel} để chuyển đơn sang \texttt{CANCELLED}, hệ thống tự động hoàn trả 100\% số lượng nguyên liệu đã trừ tạm thời và khôi phục các món về giỏ hàng (\texttt{/cart}).
     \end{itemize}
 \end{itemize}
 \clearpage
