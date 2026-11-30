@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateProductDto } from './dto/create-product.dto';
+import { CreateProductDto, ProductRecipeItemDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { product_size } from '@prisma/client';
 
@@ -50,14 +50,74 @@ export class ProductsService {
     return Math.max(...capacities);
   }
 
+  async findAllIngredients() {
+    return this.prisma.ingredient.findMany({
+      orderBy: { id: 'asc' },
+    });
+  }
+
+  private async prepareRecipeItems(recipes: ProductRecipeItemDto[]) {
+    if (recipes.length === 0) return [];
+
+    const seen = new Set<string>();
+    for (const r of recipes) {
+      const pairKey = `${r.size}-${r.ingredientId}`;
+      if (seen.has(pairKey)) {
+        throw new BadRequestException(
+          `Nguyên liệu ID #${r.ingredientId} bị trùng lặp trong công thức size ${r.size}`,
+        );
+      }
+      seen.add(pairKey);
+    }
+
+    const ingredientIds = Array.from(new Set(recipes.map((r) => r.ingredientId)));
+    const ingredients = await this.prisma.ingredient.findMany({
+      where: { id: { in: ingredientIds } },
+    });
+    const ingredientMap = new Map(ingredients.map((ing) => [ing.id, ing]));
+
+    for (const id of ingredientIds) {
+      if (!ingredientMap.has(id)) {
+        throw new BadRequestException(`Không tìm thấy nguyên liệu với ID: ${id}`);
+      }
+    }
+
+    return recipes.map((r) => ({
+      size: r.size,
+      ingredientId: r.ingredientId,
+      amount: r.amount,
+      unit: r.unit?.trim() || ingredientMap.get(r.ingredientId)!.unit,
+    }));
+  }
+
   async create(createProductDto: CreateProductDto) {
+    const { recipes, ...productData } = createProductDto;
+    const preparedRecipes =
+      recipes && recipes.length > 0 ? await this.prepareRecipeItems(recipes) : [];
+
     const product = await this.prisma.product.create({
-      data: createProductDto,
-      include: { category: true },
+      data: {
+        ...productData,
+        ...(preparedRecipes.length > 0
+          ? {
+              ProductRecipeItem: {
+                create: preparedRecipes,
+              },
+            }
+          : {}),
+      },
+      include: {
+        category: true,
+        ProductRecipeItem: {
+          include: {
+            Ingredient: true,
+          },
+        },
+      },
     });
     return {
       ...product,
-      stock: 0,
+      stock: this.calculateStock(product.ProductRecipeItem as any),
     };
   }
 
@@ -129,9 +189,23 @@ export class ProductsService {
 
   async update(id: number, updateProductDto: UpdateProductDto) {
     await this.findOne(id);
+    const { recipes, ...productData } = updateProductDto;
+    const preparedRecipes =
+      recipes !== undefined ? await this.prepareRecipeItems(recipes) : undefined;
+
     const updated = await this.prisma.product.update({
       where: { id },
-      data: updateProductDto,
+      data: {
+        ...productData,
+        ...(preparedRecipes !== undefined
+          ? {
+              ProductRecipeItem: {
+                deleteMany: {},
+                ...(preparedRecipes.length > 0 ? { create: preparedRecipes } : {}),
+              },
+            }
+          : {}),
+      },
       include: {
         category: true,
         ProductRecipeItem: {

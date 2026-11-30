@@ -1,5 +1,36 @@
-import { IsString, IsNotEmpty, MaxLength, IsInt, Min, IsOptional, Matches, IsEnum } from 'class-validator';
-import { ProductStatus } from '@prisma/client';
+import {
+  IsArray,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { ProductStatus, product_size } from '@prisma/client';
+
+export class ProductRecipeItemDto {
+  @IsEnum(product_size, { message: 'Kích cỡ công thức phải là S, M hoặc L' })
+  size: product_size;
+
+  @IsInt({ message: 'ID nguyên liệu phải là số nguyên' })
+  @Min(1, { message: 'ID nguyên liệu không hợp lệ' })
+  ingredientId: number;
+
+  @IsInt({ message: 'Định lượng nguyên liệu phải là số nguyên dương' })
+  @Min(1, { message: 'Định lượng nguyên liệu phải lớn hơn 0' })
+  amount: number;
+
+  @IsOptional()
+  @IsString({ message: 'Đơn vị nguyên liệu phải là chuỗi' })
+  @MaxLength(20, { message: 'Đơn vị nguyên liệu không được vượt quá 20 ký tự' })
+  unit?: string;
+}
+
 export class CreateProductDto {
   @IsString({ message: 'Tên sản phẩm phải là chuỗi' })
   @IsNotEmpty({ message: 'Tên sản phẩm không được để trống' })
@@ -29,4 +60,10 @@ export class CreateProductDto {
   @IsInt({ message: 'Danh mục sản phẩm không hợp lệ' })
   @Min(1, { message: 'Danh mục sản phẩm không hợp lệ' })
   categoryId?: number;
+
+  @IsOptional()
+  @IsArray({ message: 'Công thức pha chế phải là danh sách' })
+  @ValidateNested({ each: true })
+  @Type(() => ProductRecipeItemDto)
+  recipes?: ProductRecipeItemDto[];
 }

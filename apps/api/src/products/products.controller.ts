@@ -24,6 +24,12 @@ export class ProductsController {
     return this.productsService.findAllAdmin();
   }
 
+  @AdminOnly()
+  @Get('ingredients')
+  findAllIngredients() {
+    return this.productsService.findAllIngredients();
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.findOne(id);

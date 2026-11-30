@@ -41,7 +41,47 @@ export default function CheckoutPage() {
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const isPayingRef = useRef(false);
-  const momoIdempotencyKeyRef = useRef<string | null>(null);
+  const paymentIdempotencyKeyRef = useRef<{ orderId: number; key: string } | null>(null);
+
+  const getOrCreatePaymentIdempotencyKey = useCallback((orderId: number): string => {
+    if (paymentIdempotencyKeyRef.current?.orderId === orderId) {
+      return paymentIdempotencyKeyRef.current.key;
+    }
+    const storageKey = `brewlite_payment_idempotency_${orderId}`;
+    if (typeof window !== "undefined") {
+      try {
+        const cached = window.sessionStorage.getItem(storageKey);
+        if (cached) {
+          paymentIdempotencyKeyRef.current = { orderId, key: cached };
+          return cached;
+        }
+      } catch {
+        // Ignore sessionStorage errors in restricted browser contexts
+      }
+    }
+    const newKey = generateUUIDv4();
+    paymentIdempotencyKeyRef.current = { orderId, key: newKey };
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem(storageKey, newKey);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+    return newKey;
+  }, []);
+
+  const clearPaymentIdempotencyKey = useCallback((orderId?: number | null) => {
+    const targetOrderId = orderId ?? paymentIdempotencyKeyRef.current?.orderId;
+    paymentIdempotencyKeyRef.current = null;
+    if (targetOrderId && typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(`brewlite_payment_idempotency_${targetOrderId}`);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+  }, []);
 
   const activeItems = useMemo(() => {
     return checkoutItems && checkoutItems.length > 0 ? checkoutItems : items;
@@ -314,6 +354,7 @@ export default function CheckoutPage() {
 
       if (payableAmount === 0) {
         // Đơn hàng miễn phí (100% giảm giá qua voucher hoặc điểm), hoàn tất trực tiếp
+        const idempotencyKey = getOrCreatePaymentIdempotencyKey(orderId);
         const freePayRes = await fetch(`${API_URL}/payments`, {
           method: "POST",
           headers: {
@@ -324,7 +365,7 @@ export default function CheckoutPage() {
             orderId,
             amount: 0,
             method: "WALLET",
-            idempotencyKey: generateUUIDv4(),
+            idempotencyKey,
           }),
         });
 
@@ -339,6 +380,7 @@ export default function CheckoutPage() {
           throw new Error(errData.message || "Không thể hoàn tất đơn hàng 0đ");
         }
 
+        clearPaymentIdempotencyKey(orderId);
         isNavigatingToOrderRef.current = true;
         clearCheckoutItems?.();
         clearActiveCart();
@@ -505,7 +547,7 @@ export default function CheckoutPage() {
           ) {
             clearInterval(interval);
             isNavigatingToOrderRef.current = true;
-            momoIdempotencyKeyRef.current = null;
+            clearPaymentIdempotencyKey(createdOrderData.id);
             setShowMomoModal(false);
             clearCheckoutItems();
             clearActiveCart();
@@ -1129,7 +1171,6 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={() => {
-                momoIdempotencyKeyRef.current = null;
                 setShowMomoModal(false);
               }}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 w-8 h-8 rounded-full flex items-center justify-center bg-gray-100 hover:bg-gray-200 transition cursor-pointer"
@@ -1214,7 +1255,6 @@ export default function CheckoutPage() {
               <button
                 type="button"
                 onClick={() => {
-                  momoIdempotencyKeyRef.current = null;
                   setShowMomoModal(false);
                 }}
                 className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2.5 rounded-xl transition text-xs cursor-pointer"

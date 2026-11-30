@@ -3,7 +3,9 @@ import {
   AdminOrder,
   AdminUser,
   Category,
+  IngredientItem,
   Product,
+  ProductSizeKey,
   ToppingItem,
   UsersListResponse,
 } from '@/types/types';
@@ -24,13 +26,50 @@ function normalizeProduct(p: Product): Product {
     stock: p.stock !== undefined ? Number(p.stock) : 0,
     categoryId: p.categoryId ? Number(p.categoryId) : undefined,
     category: p.category ? { id: Number(p.category.id), name: p.category.name } : null,
+    ProductRecipeItem: Array.isArray(p.ProductRecipeItem)
+      ? p.ProductRecipeItem.map((r) => ({
+          id: r.id ? Number(r.id) : undefined,
+          size: r.size,
+          ingredientId: Number(r.ingredientId),
+          amount: Number(r.amount),
+          unit: r.unit,
+          Ingredient: r.Ingredient
+            ? {
+                id: Number(r.Ingredient.id),
+                name: r.Ingredient.name,
+                unit: r.Ingredient.unit,
+                stock: Number(r.Ingredient.stock),
+              }
+            : undefined,
+        }))
+      : [],
   };
+}
+
+// --- Ingredients ---
+export async function fetchAdminIngredients(): Promise<IngredientItem[]> {
+  const data = await fetchApi<IngredientItem[]>('/products/ingredients');
+  return Array.isArray(data)
+    ? data.map((ing) => ({
+        id: Number(ing.id),
+        name: ing.name,
+        unit: ing.unit,
+        stock: Number(ing.stock),
+      }))
+    : [];
 }
 
 // --- Products ---
 export async function fetchAdminProducts(): Promise<Product[]> {
   const data = await fetchApi<Product[]>('/products/admin/all');
   return Array.isArray(data) ? data.map(normalizeProduct) : [];
+}
+
+export interface ProductRecipePayload {
+  size: ProductSizeKey;
+  ingredientId: number;
+  amount: number;
+  unit?: string;
 }
 
 export interface ProductPayload {
@@ -40,6 +79,7 @@ export interface ProductPayload {
   description?: string;
   status?: 'active' | 'inactive';
   categoryId?: number;
+  recipes?: ProductRecipePayload[];
 }
 
 export interface UpdateProductPayload {
@@ -49,6 +89,7 @@ export interface UpdateProductPayload {
   description?: string | null;
   status?: 'active' | 'inactive';
   categoryId?: number | null;
+  recipes?: ProductRecipePayload[];
 }
 
 export async function createAdminProduct(payload: ProductPayload): Promise<Product> {
