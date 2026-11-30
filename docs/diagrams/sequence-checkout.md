@@ -14,12 +14,12 @@
 Tài liệu này hiện thực hóa **Task 2.2** trong khuôn khổ Assignment 2, mô hình hóa chính xác trình tự tương tác thời gian thực giữa các thành phần kiến trúc hệ thống BrewLite khi thực thi Use-Case trọng tâm **"Đặt và thanh toán đơn hàng"** (đã được đặc tả tại Task 1.3) theo đúng mã nguồn triển khai thực tế.
 
 Sơ đồ thể hiện đầy đủ:
-- **4 Lifelines nội bộ chuẩn kiến trúc**: `Customer` $\rightarrow$ `Next.js UI` $\rightarrow$ `NestJS API` $\rightarrow$ `Database (PostgreSQL / Prisma)` (các lời gọi tích hợp tới cổng PayOS/MoMo được gom gọn trong xử lý của `NestJS API`).
+- **5 Lifelines chuẩn kiến trúc (đáp ứng tối thiểu Mục 4.2 đề bài)**: `Customer` $\rightarrow$ `Next.js UI` $\rightarrow$ `NestJS API` $\rightarrow$ `Database (PostgreSQL / Prisma)` $\rightarrow$ `Payment Service (PayOS / MoMo)`.
 - **Kiểm tra giỏ hàng, Voucher & Tạo đơn giữ kho 5 phút ngay từ `/cart`**: Xác thực JWT (`JwtAuthGuard`), kiểm tra tồn kho sơ bộ ở Client (`hasOverStockItem`), áp dụng mã khuyến mãi (`Promotion`), dọn đơn `PENDING` quá hạn và thực thi `prisma.$transaction` (có retry OCC tối đa 3 lần).
 - **Cơ chế hủy giữ đơn & hoàn kho (`Stock Rollback`)**: Khi hết 5 phút đếm ngược trên `/checkout`, khách bấm quay lại `/cart`, hoặc hủy từ cổng PayOS, hệ thống gọi `PATCH /api/orders/:id/cancel` để chuyển đơn sang `CANCELLED` và hoàn trả `Ingredient.stock`.
-- **Thanh toán đa phương thức & chống trùng lặp hai lớp**:
+- **Thanh toán đa phương thức, nhánh `alt` thành công/thất bại & chống trùng lặp hai lớp**:
   - **Đơn 0đ / Thanh toán mô phỏng (`POST /api/payments`)**: Dùng `idempotencyKey` (UUID v4) trong request body, trả kết quả cũ (`idempotent: true`) nếu gửi trùng.
-  - **PayOS VietQR / Ví MoMo (`create-payos-link`, `momo-payment`)**: Luồng bất đồng bộ gồm tạo link/QR $\rightarrow$ khách thanh toán trên cổng $\rightarrow$ Webhook/IPN có xác thực chữ ký số (`payOS.webhooks.verify` / `HMAC-SHA256`) kết hợp `payos-verify` polling, và chống race condition bằng `tx.order.updateMany` có điều kiện trạng thái trong `markOrderAsPaid()`.
+  - **PayOS VietQR / Ví MoMo (`create-payos-link`, `momo-payment`)**: Luồng bất đồng bộ gồm tạo link/QR $\rightarrow$ nhánh `alt` tạo phiên thất bại/timeout (`504`/`400`) vs thành công $\rightarrow$ khách thanh toán trên `Payment Service` $\rightarrow$ nhánh `alt` thanh toán thành công (Webhook/IPN ký số `payOS.webhooks.verify` / `HMAC-SHA256` + `payos-verify` polling + `tx.order.updateMany` trong `markOrderAsPaid()`) vs thất bại/hủy (`PATCH /api/orders/:id/cancel` hoàn kho).
 
 ---
 
@@ -39,6 +39,7 @@ Sơ đồ thể hiện đầy đủ:
 | **Next.js UI** | Client Application | Ứng dụng Frontend (`apps/web`, Next.js App Router + Zustand Store persisted trên `localStorage`): quản lý giỏ hàng (`useCartStore`) và token (`useAuthStore`), kiểm tra tồn kho sơ bộ, giữ phiên đếm ngược 5 phút (`useCheckoutTimer`), sinh `idempotencyKey` UUID v4 cho đơn 0đ/mock, redirect cổng thanh toán và polling đối soát kết quả. |
 | **NestJS API** | Backend Service | Máy chủ ứng dụng trung tâm (`apps/api`): xác thực JWT (`JwtAuthGuard`), validate DTO (`ValidationPipe`), kiểm tra quyền sở hữu đơn (`assertOrderAccess`), quản lý transaction trừ/hoàn kho nguyên liệu, kết nối PayOS/MoMo và xác thực chữ ký Webhook/IPN. |
 | **Database** | Persistence Layer | Cơ sở dữ liệu PostgreSQL truy xuất qua Prisma ORM: thực thi Atomic Transaction (`$transaction`), quản lý tồn kho nguyên liệu (`Ingredient.stock`), khóa lạc quan (`Product.version`), bảng `Order`, `OrderItem`, `OrderItemTopping`, `Promotion`, `Payment` và `LoyaltyTransaction`. |
+| **Payment Service** | External Gateway | Cổng thanh toán **PayOS (VietQR)** và **Ví MoMo Sandbox**: sinh mã QR/đường dẫn thanh toán, xử lý giao dịch từ người dùng và gửi thông báo kết quả bất đồng bộ qua Webhook/IPN có ký số `HMAC-SHA256` (song song hỗ trợ thanh toán mô phỏng cho môi trường test/đơn 0đ). |
 
 ---
 

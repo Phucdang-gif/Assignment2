@@ -11,7 +11,7 @@
 
 ### 1. Phân tích yêu cầu (Task 1 - Requirements)
 - [`requirements/context-and-scope.md`](requirements/context-and-scope.md): Bối cảnh hệ thống, các bên liên quan (Stakeholders) và phạm vi dự án.
-- [`requirements/srs.md`](requirements/srs.md): Đặc tả yêu cầu phần mềm (SRS), danh sách 13 yêu cầu chức năng (FR-01 đến FR-13), 5 yêu cầu phi chức năng (NFR-01 đến NFR-05) và bảng phân loại mức độ ưu tiên MoSCoW.
+- [`requirements/srs.md`](requirements/srs.md): Đặc tả yêu cầu phần mềm (SRS), danh sách 13 yêu cầu chức năng (FR-01 đến FR-13), 6 yêu cầu phi chức năng (NFR-01 đến NFR-06) và bảng phân loại mức độ ưu tiên MoSCoW.
 - [`requirements/usecase-checkout.md`](requirements/usecase-checkout.md): Đặc tả chi tiết Use Case trọng tâm `UC-CHECKOUT` (Quy trình xem giỏ hàng, chọn phương thức thanh toán, xử lý idempotency key và xác nhận đơn).
 
 ### 2. Thiết kế mô hình & Sơ đồ UML (Task 2 - Diagrams)

@@ -4,6 +4,7 @@ import "./globals.css";
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import MobileBottomNav from '@/components/MobileBottomNav';
+import PwaRegistrar from '@/components/PwaRegistrar';
 
 const inter = Inter({
   variable: "--font-inter",
@@ -34,6 +35,7 @@ export default function RootLayout({
         </div>
         <Footer />
         <MobileBottomNav />
+        <PwaRegistrar />
       </body>
     </html>
   );

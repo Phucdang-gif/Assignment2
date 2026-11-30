@@ -256,9 +256,9 @@ export default function CartPage() {
         type: 'success',
         message: `Áp dụng thành công mã "${data.code}"! Giảm ${Number(data.discountAmount || 0).toLocaleString('vi-VN')}đ`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       setAppliedVoucher(null);
-      setVoucherError(err.message || 'Không thể áp dụng mã');
+      setVoucherError(err instanceof Error ? err.message : 'Không thể áp dụng mã');
     } finally {
       setIsValidatingVoucher(false);
     }

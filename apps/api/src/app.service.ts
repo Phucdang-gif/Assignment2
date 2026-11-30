@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service';
 
 @Injectable()
@@ -19,7 +19,7 @@ export class AppService {
       }
     }
 
-    return {
+    const payload = {
       status: dbStatus === 'up' ? 'ok' : 'degraded',
       service: 'BrewLite API',
       timestamp: new Date().toISOString(),
@@ -28,5 +28,11 @@ export class AppService {
         database: { status: dbStatus },
       },
     };
+
+    if (dbStatus !== 'up') {
+      throw new ServiceUnavailableException(payload);
+    }
+
+    return payload;
   }
 }

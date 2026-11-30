@@ -2,10 +2,10 @@
 !theme plain
 skinparam shadowing false
 skinparam defaultFontName "Segoe UI", Arial, sans-serif
-skinparam defaultFontSize 14
+skinparam defaultFontSize 13
 skinparam sequenceMessageAlign left
 skinparam responseMessageBelowArrow true
-skinparam maxMessageSize 280
+skinparam maxMessageSize 250
 skinparam participant {
     BackgroundColor #EFF6FF
     BorderColor #1E40AF
@@ -27,6 +27,7 @@ actor "Khách hàng\n(Customer)" as C
 participant "Next.js UI" as UI
 participant "NestJS API" as API
 database "Database\n(PostgreSQL/Prisma)" as DB
+participant "Payment Service\n(PayOS / MoMo)" as PAY
 
 == 1. Kiểm tra giỏ hàng, JWT & Tạo đơn giữ kho (/cart -> /checkout) ==
 opt Áp dụng Voucher
@@ -121,45 +122,43 @@ break Nhánh A: Đơn 0đ / Mock (POST /api/payments)
 end
 
 UI -> API ++ : POST /api/payments/create-payos-link | momo-payment
-API -> API : Verify JWT, assertOrderAccess()\nGọi PayOS SDK / MoMo API (HMAC, timeout 10s)
+API -> API : Verify JWT & assertOrderAccess()
+API -> PAY ++ : Tạo link/QR thanh toán (PayOS SDK / MoMo HMAC, timeout 10s)
 
-break Timeout cổng MoMo > 10s (E5)
-    API --> UI : 504 Gateway Timeout (giữ PENDING)
-    UI --> C : Báo timeout, cho phép thử lại
+alt Tạo phiên thanh toán thất bại / Timeout
+    PAY --> API : Timeout > 10s (E5) / Lỗi cổng (E4)
+    API --> UI : 504 Gateway Timeout / 400 Bad Request
+    UI --> C : Báo lỗi / timeout, giữ /checkout để thử lại
+else Tạo link/QR thành công
+    PAY --> API -- : checkoutUrl / payUrl + QR
+    API --> UI -- : 201 Created (checkoutUrl / payUrl)
+    UI --> C -- : Redirect PayOS / MoMo (hoặc Modal QR)
+
+    C -> PAY ++ : Quét QR & xác nhận (hoặc hủy giao dịch)
+    alt Thanh toán thành công (SUCCESS)
+        PAY -> API ++ : Webhook / MoMo IPN (chữ ký HMAC-SHA256)
+        API -> API : Verify chữ ký & đối chiếu số tiền
+        API -> DB ++ : markOrderAsPaid() ($transaction):\nupdateMany Order->PAID, Payment, +loyaltyPoints
+        DB --> API -- : COMMIT OK
+        API --> PAY -- : 200 OK
+        PAY --> C -- : Chuyển về /orders/:id
+
+        UI -> API ++ : POST /api/payments/payos-verify (polling 3s)
+        API -> PAY ++ : Tra cứu trạng thái (nếu chưa PAID)
+        PAY --> API -- : PAID
+        API -> DB ++ : Đọc / đồng bộ Order (PAID)
+        DB --> API -- : Order (PAID)
+        API --> UI -- : 200 OK (isPaid: true)
+        UI -> UI : clearActiveCart(), clearCheckoutItems()
+        UI --> C : Hiện /orders/:id ("Đặt hàng thành công!")
+    else Thanh toán thất bại / Khách hủy trên cổng (FAILED / CANCELLED)
+        PAY --> C : Redirect /cart?status=cancelled
+        UI -> API ++ : PATCH /api/orders/:id/cancel
+        API -> DB ++ : Order -> CANCELLED & hoàn Ingredient.stock
+        DB --> API -- : OK
+        API --> UI -- : 200 OK
+        UI -> UI : restoreCheckoutToCart()
+        UI --> C : Báo hủy & hoàn món về /cart
+    end
 end
-
-break Cổng thanh toán lỗi / từ chối (E4)
-    API --> UI : 400 Bad Request
-    UI --> C : Báo lỗi, giữ /checkout để thử lại
-end
-
-API --> UI -- : 201 Created (checkoutUrl / payUrl)
-UI --> C -- : Redirect PayOS / MoMo (hoặc Modal QR)
-
-opt Nhận Webhook PayOS / MoMo IPN (bất đồng bộ)
-    API -> API ++ : Nhận Webhook/IPN, verify chữ ký HMAC & số tiền
-    API -> DB ++ : markOrderAsPaid() ($transaction):\nupdateMany Order->PAID, Payment, +loyaltyPoints
-    DB --> API -- : COMMIT OK
-    deactivate API
-end
-
-C -> UI ++ : Quét QR xong / quay về từ cổng thanh toán
-
-break Khách hủy hoặc hết hạn trên cổng PayOS
-    UI -> API ++ : PATCH /api/orders/:id/cancel
-    API -> DB ++ : Order -> CANCELLED & hoàn Ingredient.stock
-    DB --> API -- : OK
-    API --> UI -- : 200 OK
-    UI -> UI : restoreCheckoutToCart()
-    UI --> C : Báo hủy & hoàn món về /cart
-end
-
-UI -> API ++ : POST /api/payments/payos-verify (polling 3s)
-API -> API : Đối soát PayOS (nếu đơn chưa PAID)
-API -> DB ++ : Đọc / cập nhật Order (PAID)
-DB --> API -- : Order (PAID)
-API --> UI -- : 200 OK (isPaid: true)
-
-UI -> UI : clearActiveCart(), clearCheckoutItems()
-UI --> C -- : Hiện /orders/:id ("Đặt hàng thành công!")
 @enduml

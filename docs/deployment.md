@@ -269,7 +269,7 @@ Nếu cần can thiệp khẩn cấp từ đội ngũ kỹ sư vận hành:
 | Tiêu chí bàn giao (Mục 7.4) | Trạng thái & Minh chứng thực tế |
 | :--- | :--- |
 | **URL Frontend Production (HTTPS)** | [https://assignment2-murex-gamma.vercel.app](https://assignment2-murex-gamma.vercel.app) (Vercel Edge Network) |
-| **URL API & Health Check** | Biến `PRODUCTION_API_URL` trên Render Cloud — đã pass Smoke Test `200 OK` tại `/health` và `/api/products` trong [CD Run `#43622804787`](https://github.com/Phucdang-gif/Assignment2/actions/runs/43622804787) (`v1.0.1`) |
+| **URL API & Health Check** | **API Base**: [https://assignment2-ugde.onrender.com](https://assignment2-ugde.onrender.com)<br>**Health Check**: [https://assignment2-ugde.onrender.com/health](https://assignment2-ugde.onrender.com/health)<br>**Menu API**: [https://assignment2-ugde.onrender.com/api/products](https://assignment2-ugde.onrender.com/api/products)<br>*(Đã pass Smoke Test `200 OK` tại [CD Run `#43622804787`](https://github.com/Phucdang-gif/Assignment2/actions/runs/43622804787) – tag `v1.0.1`)* |
 | **Database Production không public** | PostgreSQL 16 vận hành trong **Render Private Network**, chỉ kết nối qua Internal Database URL (`dpg-...-a`), không mở port `5432` ra Internet |
 | **Không rò rỉ Secret trong repo / log CI** | Toàn bộ mật khẩu và khóa thật đã loại khỏi `.env.example`, `PAYMENT_SETUP.md`, mã nguồn và log CI; quản lý qua GitHub Secrets & Render/Vercel Environment Variables |
 | **Release/Tag phiên bản & Release Notes** | Tag [`v1.0.1`](https://github.com/Phucdang-gif/Assignment2/releases/tag/v1.0.1) (và `v1.0.0`) · [`RELEASE_NOTES.md`](../RELEASE_NOTES.md) |

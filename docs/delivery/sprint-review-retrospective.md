@@ -81,7 +81,7 @@ Dự án được tổ chức theo mô hình phát triển lặp tăng trưởng
 ### 4.3. Cập nhật bổ sung sau `v1.0.1` và các PR `#60–#65`
 - **Phân hệ Quản trị & Bảo mật RBAC (`PR #60–#65`)**: Hoàn thiện trang Admin Dashboard (`/admin` với 6 tab quản lý `@AdminOnly`), thắt chặt bảo mật chống tự hạ quyền admin, đồng thời tại **PR `#65`** giới hạn tài khoản Admin ở chế độ **chỉ xem đơn hàng** (việc nhận đơn và cập nhật trạng thái pha chế chỉ dành riêng cho nhân viên `@Roles('barista')`).
 - **Hoàn thiện đơn `0đ` & UI Menu**: Hỗ trợ hoàn tất đơn hàng `0đ` qua `POST /api/payments` (đối chiếu `order.total === 0` trong DB), bổ sung Loading Skeleton, badge `Hết hàng` trên Menu trang chủ và đổi mật khẩu seed tài khoản `admin@brewlite.com` đồng bộ về `barista123`.
-- **Chỉ số kiểm thử hiện hành**: Backend đạt **11 suites / 118 unit test cases passed** (`cd apps/api && npm test`) và Frontend unit tests đạt **6/6 tests passed** (`apps/web/__tests__/frontend.unit.test.mjs`).
+- **Chỉ số kiểm thử hiện hành**: Backend đạt **11 suites / 120 unit test cases passed** (`cd apps/api && npm test`, bao gồm test `GET /health` trả `503` khi DB lỗi) và Frontend unit tests đạt **6/6 tests passed** (`apps/web/__tests__/frontend.unit.test.mjs`).
 
 ---
 
@@ -109,8 +109,8 @@ Dự án được tổ chức theo mô hình phát triển lặp tăng trưởng
 Kịch bản dùng để quay video hoặc trình diễn trực tiếp lúc nghiệm thu (thời lượng đề xuất: **3–5 phút**):
 
 1. **Kiểm tra trạng thái hệ thống Production & Health Check (30s)**:
-   - Mở URL Health Check trên trình duyệt/cURL (`<PRODUCTION_API_URL>/health`) ➔ Xác nhận JSON trả về `{"status":"ok","service":"BrewLite API","info":{"database":{"status":"up"}}}`.
-   - Mở URL Frontend HTTPS trên Vercel (`https://assignment2-murex-gamma.vercel.app`) ở chế độ responsive di động (Mobile View `390x844`).
+   - Mở URL Health Check trên trình duyệt/cURL ([https://assignment2-ugde.onrender.com/health](https://assignment2-ugde.onrender.com/health)) ➔ Xác nhận JSON trả về `{"status":"ok","service":"BrewLite API","info":{"database":{"status":"up"}}}`.
+   - Mở URL Frontend HTTPS trên Vercel ([https://assignment2-murex-gamma.vercel.app](https://assignment2-murex-gamma.vercel.app)) ở chế độ responsive di động (Mobile View `390x844`).
 2. **Khách hàng duyệt Menu & Tùy biến món (45s)**:
    - Minh họa các trạng thái UI (Skeleton loading, lọc danh mục Cà phê / Trà trái cây / Trà sữa).
    - Chọn 1 món (ví dụ *Cà phê sữa đá*), chọn Size `M` (`+5.000đ`), chọn thêm Topping, bấm **Thêm vào giỏ hàng** (không cần đăng nhập trước).

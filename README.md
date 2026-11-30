@@ -15,8 +15,8 @@
 | Thành phần | Nền tảng / Địa chỉ | Ghi chú nghiệm thu |
 | :--- | :--- | :--- |
 | **Frontend Production (HTTPS)** | [https://assignment2-murex-gamma.vercel.app](https://assignment2-murex-gamma.vercel.app) | Next.js 16 (Mobile-First / PWA) triển khai trên Vercel Edge CDN |
-| **Backend API Production (HTTPS)** | Cấu hình qua `PRODUCTION_API_URL` trên Render Cloud | NestJS 12 Docker Container; kiểm chứng HTTP `200 OK` tại [CD Run `#43622804787`](https://github.com/Phucdang-gif/Assignment2/actions/runs/43622804787) (`v1.0.1`) |
-| **Health Check & Menu API** | `<PRODUCTION_API_URL>/health` (và `/api/health`)<br>`<PRODUCTION_API_URL>/api/products` | Trả về `{"status":"ok","service":"BrewLite API","info":{"database":{"status":"up"}}}` |
+| **Backend API Production (HTTPS)** | [https://assignment2-ugde.onrender.com](https://assignment2-ugde.onrender.com) | NestJS 12 Docker Container trên Render Cloud; kiểm chứng HTTP `200 OK` tại [CD Run `#43622804787`](https://github.com/Phucdang-gif/Assignment2/actions/runs/43622804787) (`v1.0.1`) |
+| **Health Check & Menu API** | [https://assignment2-ugde.onrender.com/health](https://assignment2-ugde.onrender.com/health) (và `/api/health`)<br>[https://assignment2-ugde.onrender.com/api/products](https://assignment2-ugde.onrender.com/api/products) | Trả về `{"status":"ok","service":"BrewLite API","info":{"database":{"status":"up"}}}` (`503` khi DB mất kết nối) |
 | **Database Production** | PostgreSQL 16 trên **Render Private Network** | Chỉ kết nối nội bộ qua Internal Database URL (`dpg-...-a`), **không public cổng `5432` ra Internet** |
 | **Container Registry** | `ghcr.io/phucdang-gif/assignment2/brewlite-api:latest` | Đóng gói đa tầng (`apps/api/Dockerfile`), gắn tag theo Git SHA & Release Tag |
 | **Phiên bản & Tài liệu Bàn giao** | Tag [`v1.0.1`](https://github.com/Phucdang-gif/Assignment2/releases/tag/v1.0.1) (Latest) · [`RELEASE_NOTES.md`](RELEASE_NOTES.md) | [`Sprint Review & Retrospective`](docs/delivery/sprint-review-retrospective.md) · [`Chi tiết Triển khai`](docs/deployment.md) |
@@ -427,47 +427,68 @@ Tất cả các route của ứng dụng đều sử dụng tiền tố chuẩn 
 | `POST`      | `/api/auth/login`    |    Không     | Đăng nhập hệ thống, trả về JWT access token            |
 | `GET`       | `/api/auth/me`       | Bearer Token | Kiểm tra thông tin người dùng đang đăng nhập           |
 
-### 2. Thực đơn & Sản phẩm (`/api/products`)
+### 2. Danh mục, Thực đơn & Sản phẩm (`/api/categories`, `/api/products`, `/health`)
 
-| Phương thức | Đường dẫn           | Xác thực | Mô tả chức năng                                 |
-| :---------- | :------------------ | :------: | :---------------------------------------------- |
-| `GET`       | `/api/products`     |  Không   | Lấy danh sách toàn bộ món nước trong thực đơn   |
-| `GET`       | `/api/products/:id` |  Không   | Tra cứu thông tin chi tiết một sản phẩm theo ID |
-| `POST`      | `/api/products`     | Yêu cầu  | Thêm món mới vào thực đơn                       |
-| `PATCH`     | `/api/products/:id` | Yêu cầu  | Cập nhật thông tin/giá/trạng thái sản phẩm      |
-| `DELETE`    | `/api/products/:id` | Yêu cầu  | Xóa sản phẩm khỏi menu                          |
+| Phương thức | Đường dẫn               | Xác thực | Mô tả chức năng                                       |
+| :---------- | :---------------------- | :------: | :---------------------------------------------------- |
+| `GET`       | `/health`, `/api/health`|  Không   | Kiểm tra sức khỏe API & PostgreSQL (`200` / `503`)    |
+| `GET`       | `/api/categories`       |  Không   | Lấy danh sách danh mục đồ uống                        |
+| `GET`       | `/api/products`         |  Không   | Lấy danh sách toàn bộ món nước kèm tồn kho động       |
+| `GET`       | `/api/products/:id`     |  Không   | Tra cứu thông tin chi tiết một sản phẩm và `sizeStock`|
+| `GET`       | `/api/products/admin/all`| Admin   | Danh sách toàn bộ món (gồm `inactive`) cho Admin      |
+| `POST`      | `/api/products`         |  Admin   | Thêm món mới vào thực đơn                             |
+| `PATCH`     | `/api/products/:id`     |  Admin   | Cập nhật thông tin/giá/trạng thái sản phẩm            |
+| `DELETE`    | `/api/products/:id`     |  Admin   | Xóa sản phẩm khỏi menu                                |
 
 ### 3. Toppings (`/api/toppings`)
 
-| Phương thức | Đường dẫn           | Xác thực | Mô tả chức năng                |
-| :---------- | :------------------ | :------: | :----------------------------- |
-| `GET`       | `/api/toppings`     |  Không   | Lấy danh sách topping đính kèm |
-| `GET`       | `/api/toppings/:id` |  Không   | Lấy chi tiết topping theo ID   |
-| `POST`      | `/api/toppings`     | Yêu cầu  | Tạo topping mới                |
-| `PATCH`     | `/api/toppings/:id` | Yêu cầu  | Chỉnh sửa thông tin topping    |
-| `DELETE`    | `/api/toppings/:id` | Yêu cầu  | Xóa topping                    |
+| Phương thức | Đường dẫn               | Xác thực | Mô tả chức năng                       |
+| :---------- | :---------------------- | :------: | :------------------------------------ |
+| `GET`       | `/api/toppings`         |  Không   | Lấy danh sách topping khả dụng        |
+| `GET`       | `/api/toppings/admin/all`| Admin   | Lấy toàn bộ topping cho Admin         |
+| `GET`       | `/api/toppings/:id`     |  Không   | Lấy chi tiết topping theo ID          |
+| `POST`      | `/api/toppings`         |  Admin   | Tạo topping mới                       |
+| `PATCH`     | `/api/toppings/:id`     |  Admin   | Chỉnh sửa thông tin/bật tắt topping   |
+| `DELETE`    | `/api/toppings/:id`     |  Admin   | Xóa topping                           |
 
-### 4. Đơn hàng (`/api/orders`)
+### 4. Đơn hàng & Quầy Pha Chế (`/api/orders`)
 
-| Phương thức | Đường dẫn     |   Xác thực   | Mô tả chức năng                                                     |
-| :---------- | :------------ | :----------: | :------------------------------------------------------------------ |
-| `POST`      | `/api/orders` | Bearer Token | Khởi tạo đơn hàng mới từ giỏ hàng (Khởi tạo ở trạng thái `PENDING`) |
+| Phương thức | Đường dẫn                                      |   Xác thực   | Mô tả chức năng                                                             |
+| :---------- | :--------------------------------------------- | :----------: | :-------------------------------------------------------------------------- |
+| `GET`       | `/api/orders/statuses`                         |    Không     | Lấy danh sách trạng thái hợp lệ của đơn hàng                                |
+| `GET`       | `/api/orders/voucher/:code?subtotal=...`       |    Không     | Kiểm tra hợp lệ và tính số tiền giảm của mã Voucher                         |
+| `POST`      | `/api/orders`                                  | Bearer Token | Khởi tạo đơn hàng mới từ giỏ hàng (`PENDING`), trừ kho nguyên liệu + OCC    |
+| `GET`       | `/api/orders`, `/api/orders/me`                | Bearer Token | Lấy danh sách lịch sử đơn hàng của khách hàng đang đăng nhập                |
+| `GET`       | `/api/orders/:id`                              | Bearer Token | Xem chi tiết tiến độ một đơn hàng (chủ đơn / nhân viên)                     |
+| `PATCH`     | `/api/orders/:id/cancel`                       | Bearer Token | Hủy đơn hàng & hoàn trả tồn kho nguyên liệu (thu hồi điểm nếu đã `PAID`)    |
+| `PATCH`     | `/api/orders/:id/retry`                        | Bearer Token | Chuyển đơn `PAYMENT_FAILED` về `PENDING` để thanh toán lại                  |
+| `GET`       | `/api/orders/barista/queue`                    | Bearer Token | Hàng đợi đơn hàng cho màn hình pha chế Barista KDS                          |
+| `PATCH`     | `/api/orders/:id/status`                       |   Barista    | Cập nhật trạng thái đơn hàng theo máy trạng thái FSM                        |
+| `PATCH`     | `/api/orders/barista/:id/{prepare,ready,complete}` | Barista  | Các nút chuyển nhanh `PAID` ➔ `PREPARING` ➔ `READY` ➔ `COMPLETED`           |
+| `GET`       | `/api/orders/admin/all`                        |    Admin     | Giám sát danh sách toàn bộ đơn hàng hệ thống (chế độ chỉ xem)               |
 
 ### 5. Thanh toán (`/api/payments`)
 
-| Phương thức | Đường dẫn                      |   Xác thực   | Mô tả chức năng                                          |
-| :---------- | :----------------------------- | :----------: | :------------------------------------------------------- |
-| `POST`      | `/api/payments`                | Bearer Token | Thực hiện thanh toán đơn hàng (sử dụng `idempotencyKey`) |
-| `GET`       | `/api/payments/order/:orderId` | Bearer Token | Tra cứu lịch sử và trạng thái thanh toán của đơn hàng    |
+| Phương thức | Đường dẫn                      |   Xác thực   | Mô tả chức năng                                                      |
+| :---------- | :----------------------------- | :----------: | :------------------------------------------------------------------- |
+| `POST`      | `/api/payments`                | Bearer Token | Thanh toán mô phỏng (môi trường test / đơn `0đ`) kèm `idempotencyKey`|
+| `POST`      | `/api/payments/create-payos-link` | Bearer Token | Tạo liên kết & mã VietQR qua PayOS SDK                            |
+| `POST`      | `/api/payments/payos-verify`   | Bearer Token | Đối soát trạng thái giao dịch PayOS & đồng bộ `PAID`                 |
+| `POST`      | `/api/payments/payos-webhook`  |  Chữ ký PayOS| Webhook bất đồng bộ từ PayOS xác nhận thanh toán                     |
+| `POST`      | `/api/payments/momo-payment`   | Bearer Token | Khởi tạo giao dịch thanh toán Ví MoMo Sandbox (timeout 10s)          |
+| `POST`      | `/api/payments/momo-ipn`       | HMAC-SHA256  | IPN Webhook bất đồng bộ từ MoMo Sandbox                              |
+| `GET`       | `/api/payments/status/:orderId`| Bearer Token | Tra cứu nhanh trạng thái thanh toán của đơn hàng                     |
+| `GET`       | `/api/payments/order/:orderId` | Bearer Token | Tra cứu lịch sử giao dịch thanh toán của đơn hàng                    |
 
-### 6. Quản lý người dùng (`/users`)
+### 6. Quản lý người dùng (`/api/users`, `/users`)
 
-| Phương thức | Đường dẫn    | Xác thực  | Mô tả chức năng                             |
-| :---------- | :----------- | :-------: | :------------------------------------------ |
-| `GET`       | `/users`     |   Admin   | Lấy danh sách tài khoản (hỗ trợ phân trang) |
-| `GET`       | `/users/:id` | Tùy quyền | Lấy chi tiết tài khoản theo ID              |
-| `PATCH`     | `/users/:id` | Tùy quyền | Cập nhật thông tin người dùng               |
-| `DELETE`    | `/users/:id` |   Admin   | Xóa tài khoản người dùng                    |
+| Phương thức | Đường dẫn             | Xác thực | Mô tả chức năng                             |
+| :---------- | :-------------------- | :------: | :------------------------------------------ |
+| `GET`       | `/api/users`          |  Admin   | Lấy danh sách tài khoản (hỗ trợ phân trang) |
+| `POST`      | `/api/users`          |  Admin   | Tạo tài khoản mới                           |
+| `GET`       | `/api/users/:id`      |  Admin   | Lấy chi tiết tài khoản theo ID              |
+| `PATCH`     | `/api/users/:id`      |  Admin   | Cập nhật thông tin / phân quyền người dùng  |
+| `DELETE`    | `/api/users/:id`      |  Admin   | Xóa tài khoản người dùng                    |
 
 ---
 
@@ -610,7 +631,7 @@ Hệ thống đã triển khai đầy đủ 4 tiêu chí cốt lõi của Task 1
 Hệ thống bao phủ đầy đủ 3 tầng kiểm thử (Unit Test, Integration Test và End-to-End Test):
 
 ```bash
-# 1. Chạy toàn bộ Unit Tests tại Backend (118 test cases qua 11 suites)
+# 1. Chạy toàn bộ Unit Tests tại Backend (120 test cases qua 11 suites)
 cd apps/api
 npm test
 
@@ -653,7 +674,7 @@ docker compose build
 
 Hệ thống triển khai tự động qua GitHub Actions ([`.github/workflows/cd.yml`](.github/workflows/cd.yml)) mỗi khi merge vào `main`, đẩy Git tag `v*.*.*`, hoặc kích hoạt thủ công (`workflow_dispatch`):
 
-1. **Chặng 1 – Quality Gate**: Chạy `oxlint`, `npx prisma migrate deploy`, `node prisma/seed.js`, `npm test` (118 unit tests), `npm run test:e2e`, `npm run build` trên `apps/api`; chạy `eslint`, `npm test` và `next build` (với `NEXT_PUBLIC_API_URL`) trên `apps/web`.
+1. **Chặng 1 – Quality Gate**: Chạy `oxlint`, `npx prisma migrate deploy`, `node prisma/seed.js`, `npm test` (120 unit tests), `npm run test:e2e`, `npm run build` trên `apps/api`; chạy `eslint`, `npm test` và `next build` (với `NEXT_PUBLIC_API_URL`) trên `apps/web`.
 2. **Chặng 2 – Đóng gói & Đẩy Docker Image**: Build `apps/api/Dockerfile` (Node 24 Alpine multi-stage) và đẩy lên GitHub Container Registry (`ghcr.io/phucdang-gif/assignment2/brewlite-api:<sha|tag|latest>`).
 3. **Chặng 3 – Kích hoạt Deploy lên Cloud**:
    - **Backend (`apps/api`)**: Triển khai trên **Render Cloud** qua `RENDER_API_KEY` + `RENDER_SERVICE_ID` hoặc `RENDER_DEPLOY_HOOK`. Container tự động chạy `npx prisma migrate deploy && node dist/main.js` (tuyệt đối không dùng `db push` hay tự re-seed đè dữ liệu production).

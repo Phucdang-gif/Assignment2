@@ -86,7 +86,7 @@ frame "PRODUCTION (Internet, HTTPS)" as PROD #F0FFF4 {
 
 ' ====================== DỊCH VỤ BÊN THỨ BA ======================
 frame "DỊCH VỤ BÊN THỨ BA (ngoài hệ thống)" as EXT #FFFAF0 {
-  node "[N-09] GitHub Container Registry\nghcr.io/brewlite-api" <<registry>> as HUB
+  node "[N-09] GitHub Container Registry\nghcr.io/phucdang-gif/assignment2/brewlite-api" <<registry>> as HUB
   cloud "[N-10] PayOS\n(VietQR, sandbox/merchant)" as PAYOS
   cloud "[N-11] MoMo Sandbox\ntest-payment.momo.vn" as MOMO
 }
