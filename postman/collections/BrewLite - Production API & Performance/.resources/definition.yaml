@@ -1,5 +1,0 @@
-$kind: collection
-description: "Bộ sưu tập kiểm thử API và Performance trên Production (Backend Render: https://assignment2-ugde.onrender.com | Frontend Vercel: https://assignment2-murex-gamma.vercel.app)."
-variables:
-  base_url: https://assignment2-ugde.onrender.com
-  frontend_url: https://assignment2-murex-gamma.vercel.app

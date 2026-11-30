@@ -577,7 +577,6 @@ brewlite/
 │   │   ├── conventions.md      # Task 4.1: Quy ước nhánh, Conventional Commits & Definition of Done
 │   │   ├── team-workflow.md    # Quy trình phối hợp Git Feature Branch & PR Review
 │   │   ├── api-testing-guide.md# Hướng dẫn kiểm thử API
-│   │   ├── BrewLite API Collection/ # Collection YAML kiểm thử API (Postman / Bruno)
 │   │   └── sprint-review-retrospective.md  # Task 5.4: Sprint Review & Retrospective + Demo Runbook
 │   ├── traceability-matrix.md  # Mục 8: Ma trận truy vết yêu cầu (FR/NFR ➔ Diagram ➔ Code ➔ Test)
 │   ├── deployment.md           # Task 3.2 & 5.4: Kiến trúc triển khai Production & Handover Checklist
