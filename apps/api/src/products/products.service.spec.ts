@@ -47,6 +47,9 @@ describe('ProductsService', () => {
       findMany: jest.fn().mockResolvedValue(mockProduct.ProductRecipeItem),
     },
     ingredient: {
+      findMany: jest.fn().mockResolvedValue([
+        { id: 1, name: 'Cà phê Robusta', unit: 'g', stock: 500 },
+      ]),
       update: jest.fn().mockResolvedValue({}),
     },
     $transaction: jest.fn().mockImplementation((actions) => Promise.all(actions)),
@@ -129,6 +132,56 @@ describe('ProductsService', () => {
     it('should throw BadRequestException if ingredient stock is insufficient', async () => {
       // 500g available, order 30 cups * 25g = 750g -> insufficient
       await expect(service.deductIngredients(1, 'M', 30)).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('recipes on create & update', () => {
+    it('should create product with recipes and compute stock', async () => {
+      const result = await service.create({
+        name: 'Cà phê Sữa',
+        price: 30000,
+        recipes: [{ size: 'M', ingredientId: 1, amount: 25 }],
+      });
+
+      expect(mockPrismaService.ingredient.findMany).toHaveBeenCalledWith({
+        where: { id: { in: [1] } },
+      });
+      expect(mockPrismaService.product.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'Cà phê Sữa',
+            price: 30000,
+            ProductRecipeItem: {
+              create: [{ size: 'M', ingredientId: 1, amount: 25, unit: 'g' }],
+            },
+          }),
+        }),
+      );
+      expect(result.stock).toBe(20);
+    });
+
+    it('should throw BadRequestException when duplicate (size, ingredientId) is provided', async () => {
+      await expect(
+        service.create({
+          name: 'Cà phê Sữa',
+          price: 30000,
+          recipes: [
+            { size: 'M', ingredientId: 1, amount: 25 },
+            { size: 'M', ingredientId: 1, amount: 30 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw BadRequestException when ingredientId does not exist', async () => {
+      mockPrismaService.ingredient.findMany.mockResolvedValueOnce([]);
+      await expect(
+        service.create({
+          name: 'Cà phê Sữa',
+          price: 30000,
+          recipes: [{ size: 'M', ingredientId: 999, amount: 25 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

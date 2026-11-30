@@ -6,6 +6,22 @@ export enum ProductSize {
 
 export type ProductSizeKey = keyof typeof ProductSize;
 
+export interface IngredientItem {
+  id: number;
+  name: string;
+  unit: string;
+  stock: number;
+}
+
+export interface ProductRecipeItem {
+  id?: number;
+  size: ProductSizeKey;
+  ingredientId: number;
+  amount: number;
+  unit?: string;
+  Ingredient?: IngredientItem;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -17,6 +33,7 @@ export interface Product {
   sizeStock?: Record<ProductSizeKey, number>;
   categoryId?: number;
   category?: Category | null;
+  ProductRecipeItem?: ProductRecipeItem[];
 }
 
 export interface Category {

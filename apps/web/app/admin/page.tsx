@@ -6,12 +6,20 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import { fetchCategories } from '@/services/categoryService';
 import {
+  fetchAdminIngredients,
   fetchAdminOrders,
   fetchAdminProducts,
   fetchAdminToppings,
   fetchAdminUsers,
 } from '@/services/adminService';
-import { AdminOrder, AdminUser, Category, Product, ToppingItem } from '@/types/types';
+import {
+  AdminOrder,
+  AdminUser,
+  Category,
+  IngredientItem,
+  Product,
+  ToppingItem,
+} from '@/types/types';
 import { BrewLiteLogo } from '@/components/Icons';
 import AdminOverviewTab from '@/components/admin/AdminOverviewTab';
 import AdminProductsTab from '@/components/admin/AdminProductsTab';
@@ -47,6 +55,7 @@ export default function AdminDashboardPage() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [ingredients, setIngredients] = useState<IngredientItem[]>([]);
   const [toppings, setToppings] = useState<ToppingItem[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -105,9 +114,10 @@ export default function AdminDashboardPage() {
       try {
         setLoading(true);
         setError(null);
-        const [prodList, catList, topList, orderList, userRes] = await Promise.all([
+        const [prodList, catList, ingList, topList, orderList, userRes] = await Promise.all([
           fetchAdminProducts(),
           fetchCategories(),
+          fetchAdminIngredients(),
           fetchAdminToppings(),
           fetchAdminOrders('ALL'),
           fetchAdminUsers(pageToLoad, USERS_PAGE_SIZE),
@@ -115,6 +125,7 @@ export default function AdminDashboardPage() {
 
         setProducts(prodList);
         setCategories(catList);
+        setIngredients(ingList);
         setToppings(topList);
         setOrders(orderList);
         const items = userRes.items || [];
@@ -377,6 +388,7 @@ export default function AdminDashboardPage() {
                 <AdminProductsTab
                   products={products}
                   categories={categories}
+                  ingredients={ingredients}
                   onRefresh={() => loadAllData(usersPage)}
                   onNotify={notify}
                 />
