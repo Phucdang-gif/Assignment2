@@ -600,17 +600,32 @@ Mô hình 12 thực thể và 8 kiểu liệt kê trên đồng bộ 100\% với
 
 Tài liệu tham chiếu bắt buộc: \path{docs/architecture/system-architecture.md}, \path{docs/diagrams/c4-*.puml} và các bản ghi \path{docs/architecture/adr/*.md}.
 
-\subsubsection{Mô hình Kiến trúc C4 (C4-Model Level 1 \& Level 2)}
-Nhóm áp dụng mô hình C4 (Context, Container) để trực quan hóa kiến trúc phần mềm theo các mức trừu tượng khác nhau:
+\subsubsection{Mô hình Kiến trúc C4 (C4-Model Level 1, Level 2 \& Level 3)}
+Nhóm áp dụng mô hình C4 (Context, Container, Component) để trực quan hóa kiến trúc phần mềm theo các mức trừu tượng khác nhau (Hình~\ref{fig:c4_container} và Hình~\ref{fig:c4_component}):
 \begin{itemize}[leftmargin=*]
-    \item \textbf{C4 Context (Level 1):} Hệ thống BrewLite đứng ở vị trí trung tâm, phục vụ 3 nhóm người dùng (Khách hàng, Barista, Admin) và tương tác với 2 hệ thống thanh toán bên ngoài (Cổng thanh toán PayOS và Ví MoMo).
+    \item \textbf{C4 Context (Level 1):} Hệ thống BrewLite đứng ở vị trí trung tâm, phục vụ 3 nhóm người dùng (Khách hàng, Barista, Admin) và tương tác với hệ thống thanh toán bên ngoài (PayOS VietQR và Ví MoMo Sandbox).
     \item \textbf{C4 Container (Level 2):} Hệ thống được phân rã thành 3 containers độc lập trong kiến trúc Monorepo:
     \begin{itemize}[leftmargin=*,noitemsep]
         \item \textit{Single Page Application / PWA (Next.js 16):} Chạy trên trình duyệt client, render UI bằng React App Router, quản lý state bằng Zustand và gọi RESTful API qua Fetch API.
-        \item \textit{Backend Application (NestJS):} Máy chủ API cung cấp các endpoints nghiệp vụ, quản lý luồng điều phối FSM, xác thực JWT Guard và kết nối ORM.
-        \item \textit{Relational Database (PostgreSQL):} Hệ quản trị cơ sở dữ liệu quan hệ, lưu trữ bảng biểu, thực thi ACID Transactions và quản lý index toàn vẹn.
+        \item \textit{Backend Application (NestJS 12):} Máy chủ API cung cấp các endpoints nghiệp vụ, quản lý luồng điều phối FSM, xác thực JWT Guard và kết nối ORM.
+        \item \textit{Relational Database (PostgreSQL 16):} Hệ quản trị cơ sở dữ liệu quan hệ, lưu trữ 12 bảng nghiệp vụ, thực thi ACID Transactions và quản lý index toàn vẹn.
     \end{itemize}
+    \item \textbf{C4 Component (Level 3 -- Backend NestJS):} Phân rã kiến trúc Modular Monolith thành các module chuyên trách: \texttt{AuthModule \& UsersModule}, \texttt{Products/Categories/Toppings}, \texttt{OrdersModule}, \texttt{PaymentsModule}, \texttt{PrismaModule} và \texttt{Config/Health}.
 \end{itemize}
+\clearpage
+
+\begin{figure}[p]
+    \centering
+    \includegraphics[width=0.95\linewidth,height=0.41\textheight,keepaspectratio]{report_images/c4-context-container.png}
+    \caption{Sơ đồ Kiến trúc C4 Level 1 \& Level 2 -- Context \& Container (\texttt{docs/diagrams/c4-context-container.puml})}
+    \label{fig:c4_container}
+    \vspace{0.5cm}
+
+    \includegraphics[width=0.95\linewidth,height=0.41\textheight,keepaspectratio]{report_images/c4-backend-components.png}
+    \caption{Sơ đồ Kiến trúc C4 Level 3 -- Component Backend NestJS (\texttt{docs/diagrams/c4-backend-components.puml})}
+    \label{fig:c4_component}
+\end{figure}
+\clearpage
 
 \subsubsection{Danh mục 6 Quyết định Kiến trúc Trọng yếu (ADR)}
 Các quyết định kỹ thuật then chốt được nhóm ghi chép đầy đủ theo chuẩn Architecture Decision Record (ADR):
