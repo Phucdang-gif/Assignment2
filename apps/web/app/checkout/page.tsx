@@ -328,6 +328,12 @@ export default function CheckoutPage() {
           }),
         });
 
+        if (freePayRes.status === 401) {
+          useAuthStore.getState().logout();
+          router.push("/login?redirect=/cart");
+          return;
+        }
+
         if (!freePayRes.ok) {
           const errData = await freePayRes.json().catch(() => ({}));
           throw new Error(errData.message || "Không thể hoàn tất đơn hàng 0đ");
@@ -358,6 +364,12 @@ export default function CheckoutPage() {
           },
         );
 
+        if (payosResponse.status === 401) {
+          useAuthStore.getState().logout();
+          router.push("/login?redirect=/cart");
+          return;
+        }
+
         const payosData = await payosResponse.json();
         if (!payosResponse.ok) {
           throw new Error(
@@ -381,6 +393,7 @@ export default function CheckoutPage() {
       }
 
       if (paymentMethod === "MOMO") {
+        let momoTimedOut = false;
         try {
           const momoRes = await fetch(`${API_URL}/payments/momo-payment`, {
             method: "POST",
@@ -391,6 +404,21 @@ export default function CheckoutPage() {
             body: JSON.stringify({ orderId }),
           });
 
+          if (momoRes.status === 401) {
+            useAuthStore.getState().logout();
+            router.push("/login?redirect=/cart");
+            return;
+          }
+
+          if (momoRes.status === 504) {
+            momoTimedOut = true;
+            const timeoutData = await momoRes.json().catch(() => ({}));
+            throw new Error(
+              timeoutData.message ||
+                "Cổng thanh toán MoMo không phản hồi (504 Gateway Timeout). Đơn hàng vẫn đang được giữ, vui lòng thử lại!",
+            );
+          }
+
           if (momoRes.ok) {
             const momoData = await momoRes.json();
             if (momoData.payUrl) {
@@ -399,6 +427,9 @@ export default function CheckoutPage() {
             }
           }
         } catch (e) {
+          if (momoTimedOut) {
+            throw e;
+          }
           console.warn("Chưa cấu hình MoMo Gateway API, hiển thị mã thanh toán QR:", e);
         }
 

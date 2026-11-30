@@ -5,21 +5,23 @@ LAYOUT_WITH_LEGEND()
 
 title System Context & Container Diagram for BrewLite System (Task 3.1)
 
-Person(customer, "Khách hàng (Customer)", "Người dùng truy cập ứng dụng để xem menu, đặt đồ uống và thanh toán trực tuyến qua điện thoại.")
-Person(barista, "Nhân viên (Barista / Staff)", "Nhân viên quầy pha chế tiếp nhận đơn hàng, cập nhật trạng thái làm món và quản lý tồn kho topping.")
+Person(customer, "Khách hàng (Customer)", "Truy cập ứng dụng trên di động/web để xem menu, tùy biến size/topping, đặt đơn, thanh toán và tích điểm.")
+Person(barista, "Nhân viên (Barista)", "Tiếp nhận hàng đợi đơn đã thanh toán (PAID) và cập nhật tiến độ pha chế theo FSM (PREPARING -> READY -> COMPLETED).")
+Person(admin, "Quản trị viên (Admin)", "Quản lý sản phẩm, danh mục, topping, người dùng và giám sát đơn hàng/doanh thu tại /admin.")
 
 System_Boundary(c1, "BrewLite Coffee Ordering System") {
-    Container(web_app, "Web Application / PWA", "Next.js 14, React, Tailwind CSS, Zustand", "Cung cấp giao diện Mobile-first đặt món, giỏ hàng và màn hình theo dõi đơn thời gian thực cho khách hàng và barista.")
-    Container(api_app, "Backend API Application", "NestJS, TypeScript, Node.js", "Cung cấp toàn bộ RESTful API, xác thực JWT, xử lý nghiệp vụ đơn hàng, kiểm tra Idempotency Key và giao dịch tồn kho.")
-    ContainerDb(rel_db, "Relational Database", "PostgreSQL 15+", "Lưu trữ dữ liệu có cấu trúc: Users, Products, Toppings, Orders, OrderItems, Payments. Quản lý schema bằng Prisma Migration.")
+    Container(web_app, "Web Application / PWA", "Next.js 16, React 19, Tailwind CSS 4, Zustand", "Giao diện Mobile-first / PWA cho khách hàng, Barista KDS và Admin Portal (triển khai trên Vercel Edge CDN).")
+    Container(api_app, "Backend API Application", "NestJS 12, TypeScript, Node.js 24, Prisma ORM", "RESTful API (/api/*, /health), xác thực JWT/RBAC, ThrottlerGuard, ACID Transaction, Optimistic Lock và Idempotency Key (Docker trên Render).")
+    ContainerDb(rel_db, "Relational Database", "PostgreSQL 16 (Render Private Network)", "Lưu trữ 12 bảng nghiệp vụ (Users, Products, Ingredients, ProductRecipeItem, Orders, Payments, Promotions, LoyaltyTransactions) + Persistent Disk.")
 }
 
-System_Ext(payment_gateway, "Dịch vụ thanh toán mô phỏng (Mock Gateway)", "Cung cấp API giả lập trừ tiền thẻ/ví và sinh mã chuyển khoản VietQR tự động.")
+System_Ext(payment_gateway, "Cổng thanh toán (PayOS VietQR / MoMo Sandbox)", "Tạo mã VietQR / liên kết MoMo và gửi Webhook/IPN ký số HMAC-SHA256 (kèm chế độ Mock cho test/đơn 0đ).")
 
-Rel(customer, web_app, "Duyệt menu, thêm giỏ hàng, đặt đơn & thanh toán", "HTTPS / trình duyệt di động")
-Rel(barista, web_app, "Xem danh sách đơn pha chế, đổi trạng thái đơn", "HTTPS / trình duyệt máy tính hoặc tablet")
+Rel(customer, web_app, "Duyệt menu, giỏ hàng, đặt đơn & thanh toán", "HTTPS / PWA")
+Rel(barista, web_app, "Xem hàng đợi KDS & cập nhật trạng thái đơn", "HTTPS")
+Rel(admin, web_app, "Quản trị danh mục, món, topping, người dùng", "HTTPS")
 
-Rel(web_app, api_app, "Gửi yêu cầu REST API (JSON payload, JWT Header)", "JSON / HTTPS trên Port 3001")
-Rel(api_app, rel_db, "Đọc/ghi dữ liệu, thực hiện transaction & optimistic lock", "Prisma Client / TCP Port 5432")
-Rel(api_app, payment_gateway, "Gửi thông tin giao dịch, kiểm tra Idempotency Key", "REST API / HTTP")
+Rel(web_app, api_app, "Gửi yêu cầu REST API (JSON, Bearer JWT)", "HTTPS / Port 443 -> 3001")
+Rel(api_app, rel_db, "Truy vấn Prisma ORM, ACID Transaction & Optimistic Lock", "TCP / Port 5432 (Private VPC)")
+Rel(api_app, payment_gateway, "Tạo liên kết thanh toán & xác thực Webhook/IPN", "HTTPS / HMAC-SHA256")
 @enduml

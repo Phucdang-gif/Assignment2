@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  GatewayTimeoutException,
   Injectable,
   NotFoundException,
   OnModuleInit,
@@ -838,7 +839,12 @@ async assertOrderAccess(orderId: number, userId: number, allowStaff = false) {
         deeplink: result.deeplink,
       };
     } catch (err: any) {
-      if (err instanceof BadRequestException) throw err;
+      if (err instanceof BadRequestException || err instanceof GatewayTimeoutException) throw err;
+      if (err?.name === 'AbortError') {
+        throw new GatewayTimeoutException(
+          'Cổng thanh toán MoMo không phản hồi (Timeout). Đơn hàng vẫn ở trạng thái chờ thanh toán, vui lòng thử lại.',
+        );
+      }
       throw new BadRequestException(`Không thể kết nối tới cổng thanh toán MoMo: ${err.message}`);
     }
   }

@@ -31,7 +31,7 @@ Hệ thống giải quyết các bài toán thực tế thường gặp tại c�
 | **3** | **Quản lý cửa hàng** *(Store Manager)* | Giám sát vận hành cửa hàng, kiểm soát danh mục sản phẩm, tồn kho và doanh thu bán hàng. | - Kiểm soát chính xác số lượng tồn kho theo thời gian thực.<br>- Cập nhật trạng thái bật/tắt món hoặc topping khi hết hàng.<br>- Theo dõi dòng tiền và báo cáo lịch sử đơn hàng minh bạch. | - Hệ thống cảnh báo tự động khi sản phẩm hết hàng hoặc ngừng kinh doanh (`inactive`).<br>- Dữ liệu tài chính nhất quán, bảo mật và lưu vết giao dịch đầy đủ. | **Cao** (Trực tiếp) |
 | **4** | **Giảng viên / Khách hàng nghiệm thu** *(Lecturer / Evaluator)* | Đánh giá chất lượng dự án dựa trên chuẩn quy trình công nghệ phần mềm và các tiêu chí kỹ thuật. | - Kiểm chứng việc áp dụng đúng quy trình phát triển phần mềm (Agile/Scrum qua 2 Sprint).<br>- Đánh giá tính hoàn thiện của các tạo phẩm (SRS, Diagrams, Architecture, Code, Test, CI/CD, Production). | - Tài liệu kỹ thuật chuẩn xác, nhất quán với mã nguồn và sơ đồ thiết kế.<br>- Hệ thống có khả năng truy vết hoàn chỉnh (Traceability Matrix).<br>- Ứng dụng chạy ổn định trên môi trường Production có HTTPS công khai. | **Rất cao** (Quyết định nghiệm thu) |
 | **5** | **Nhóm phát triển** *(Development Team)* | Thiết kế kiến trúc, hiện thực hóa mã nguồn (Frontend, Backend, Database), viết test và cấu hình CI/CD. | - Xây dựng hệ thống module hóa, dễ mở rộng, mã nguồn sạch sẽ.<br>- Đảm bảo độ tin cậy thông qua kiểm thử tự động (Unit, Integration, E2E).<br>- Tự động hóa quy trình đóng gói và triển khai qua CI/CD pipeline. | - Cấu trúc thư mục monorepo/multi-apps rõ ràng.<br>- Cơ chế migration dữ liệu nhất quán với Prisma ORM.<br>- Dễ dàng chạy và tái tạo môi trường local qua Docker Compose. | **Cao** (Trực tiếp) |
-| **6** | **Đơn vị thanh toán** *(Payment Provider - Mock)* | Thành phần dịch vụ tài chính cung cấp API xử lý thanh toán giao dịch (mô phỏng Ví điện tử / Thẻ). | - Xử lý trừ tiền và xác thực giao dịch an toàn.<br>- Ngăn chặn gian lận hoặc thanh toán trùng lặp (Idempotency). | - Phản hồi kết quả thanh toán chính xác (`SUCCESS` hoặc `FAILED`).<br>- Có cơ chế Idempotency Key để xử lý an toàn khi client bị rớt mạng và gửi lại request. | **Trung bình** (Tích hợp) |
+| **6** | **Đơn vị thanh toán** *(Payment Provider - PayOS / MoMo Sandbox & Mock)* | Thành phần dịch vụ tài chính cung cấp API xử lý giao dịch không tiền mặt (VietQR PayOS, Ví MoMo Sandbox và chế độ mô phỏng cho kiểm thử/đơn 0đ). | - Xử lý trừ tiền và xác thực giao dịch an toàn qua chữ ký Webhook/IPN.<br>- Ngăn chặn gian lận hoặc thanh toán trùng lặp (Idempotency). | - Phản hồi kết quả thanh toán chính xác (`SUCCESS` hoặc `FAILED`/`CANCELLED`).<br>- Có cơ chế Idempotency Key và cập nhật trạng thái nguyên tử khi client retry hoặc nhận Webhook trùng lặp. | **Trung bình** (Tích hợp) |
 
 ---
 
@@ -44,15 +44,15 @@ flowchart LR
         A1["Xem Menu & Tìm kiếm đồ uống"]
         A2["Tùy chọn Size (S/M/L) & Topping"]
         A3["Quản lý giỏ hàng, Voucher & Tính tổng tiền"]
-        A4["Xác thực người dùng (JWT, Role Customer/Barista)"]
-        A5["Đặt hàng & Giao dịch thanh toán mô phỏng"]
+        A4["Xác thực người dùng (JWT, Role Customer/Barista/Admin)"]
+        A5["Đặt hàng & Thanh toán (PayOS VietQR, MoMo Sandbox & Mock Test)"]
         A6["Kiểm soát tồn kho nguyên liệu & Khóa lạc quan (Optimistic Lock)"]
-        A7["Theo dõi trạng thái đơn hàng & Tích điểm thành viên"]
+        A7["Theo dõi trạng thái đơn, Barista KDS, Admin Portal & Tích điểm"]
     end
 
     subgraph OUT_OF_SCOPE["Ngoài phạm vi (Out-of-Scope)"]
         direction TB
-        B1["Cổng thanh toán thương mại live (VNPAY / MoMo Production)"]
+        B1["Cổng thanh toán thương mại live (VNPAY / Stripe / Ngân hàng Production)"]
         B2["Tích hợp đơn vị vận chuyển ngoài (Grab / ShopeeFood)"]
         B3["Hệ thống phần cứng máy in nhiệt / Két tiền"]
         B4["Quản lý phân ca làm việc & Chấm công nhân viên"]
@@ -100,7 +100,7 @@ flowchart LR
 
 ### 3.3. Ngoài phạm vi thực hiện (Out-of-Scope)
 Để tập trung tối đa vào kiến trúc kỹ thuật và luồng cốt lõi theo thời gian của đồ án môn học, các tính năng sau **không** thực hiện trong phạm vi Assignment 2:
-1. **Kết nối cổng thanh toán thật**: Không tích hợp trực tiếp với cổng thanh toán ngoài (như Sandbox/Live của MoMo, VNPAY, ZaloPay, Stripe) mà sử dụng Payment Service mô phỏng nội bộ.
+1. **Cổng thanh toán thương mại đối soát ngân hàng thật (Live Merchant Production)**: Không tích hợp tài khoản doanh nghiệp thanh toán thật (VNPAY/Stripe/ZaloPay Live) và không chấp nhận thanh toán tiền mặt tại quầy; chỉ tích hợp **PayOS (VietQR)**, **MoMo Sandbox** và chế độ thanh toán mô phỏng phục vụ kiểm thử tự động / đơn `0đ`.
 2. **Giao hàng đường dài (Delivery integration)**: Không tích hợp API định vị GPS hay các dịch vụ giao vận thứ ba (GrabExpress, Ahamove). Khách hàng nhận món trực tiếp tại quầy của quán (Pick-up at Store).
 3. **Phần cứng quầy POS vật lý**: Không hỗ trợ kết nối phần cứng máy in bill nhiệt ESC/POS, máy quẹt thẻ POS cầm tay hoặc két tiền tự động.
 4. **Quản lý nhân sự và ca kíp**: Không xây dựng phân hệ tính lương, chấm công hay xếp lịch ca làm việc cho nhân viên.

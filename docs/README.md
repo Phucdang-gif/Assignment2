@@ -11,7 +11,7 @@
 
 ### 1. Phân tích yêu cầu (Task 1 - Requirements)
 - [`requirements/context-and-scope.md`](requirements/context-and-scope.md): Bối cảnh hệ thống, các bên liên quan (Stakeholders) và phạm vi dự án.
-- [`requirements/srs.md`](requirements/srs.md): Đặc tả yêu cầu phần mềm (SRS), danh sách 13 yêu cầu chức năng (FR-01 đến FR-13), 5 yêu cầu phi chức năng (NFR-01 đến NFR-05) và bảng phân loại mức độ ưu tiên MoSCoW.
+- [`requirements/srs.md`](requirements/srs.md): Đặc tả yêu cầu phần mềm (SRS), danh sách 13 yêu cầu chức năng (FR-01 đến FR-13), 6 yêu cầu phi chức năng (NFR-01 đến NFR-06) và bảng phân loại mức độ ưu tiên MoSCoW.
 - [`requirements/usecase-checkout.md`](requirements/usecase-checkout.md): Đặc tả chi tiết Use Case trọng tâm `UC-CHECKOUT` (Quy trình xem giỏ hàng, chọn phương thức thanh toán, xử lý idempotency key và xác nhận đơn).
 
 ### 2. Thiết kế mô hình & Sơ đồ UML (Task 2 - Diagrams)
@@ -36,7 +36,7 @@
 - [`traceability-matrix.md`](traceability-matrix.md): Ma trận truy vết từ Yêu cầu (FR/NFR) đến Thiết kế, ADR, API Code và Test Case tương ứng.
 - [`delivery/conventions.md`](delivery/conventions.md): Quy ước đặt tên Git branch, Conventional Commits, Coding style và chuẩn hóa RESTful API.
 - [`delivery/team-workflow.md`](delivery/team-workflow.md): Quy trình làm việc nhóm theo Git Feature Branch, Pull Request Review và Definition of Done.
-- [`delivery/api-testing-guide.md`](delivery/api-testing-guide.md) & [`BrewLite API Collection/`](delivery/BrewLite%20API%20Collection): Hướng dẫn kiểm thử API tự động và bộ sưu tập request YAML cho Postman / API client.
+- [`delivery/api-testing-guide.md`](delivery/api-testing-guide.md): Hướng dẫn kiểm thử API và xác minh luồng nghiệp vụ.
 
 ### 5. Kiểm thử Tích hợp, CD Pipeline & Bàn giao (Task 5 Delivery)
 - [`../.github/workflows/cd.yml`](../.github/workflows/cd.yml): Pipeline Continuous Delivery/Deployment (Quality Gates ➔ GHCR Docker Image ➔ Render Deploy ➔ Smoke Test ➔ Auto/SOP Rollback).

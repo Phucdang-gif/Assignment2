@@ -256,9 +256,9 @@ export default function CartPage() {
         type: 'success',
         message: `Áp dụng thành công mã "${data.code}"! Giảm ${Number(data.discountAmount || 0).toLocaleString('vi-VN')}đ`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       setAppliedVoucher(null);
-      setVoucherError(err.message || 'Không thể áp dụng mã');
+      setVoucherError(err instanceof Error ? err.message : 'Không thể áp dụng mã');
     } finally {
       setIsValidatingVoucher(false);
     }
@@ -335,6 +335,15 @@ export default function CartPage() {
           ...(appliedVoucher ? { voucherCode: appliedVoucher.code } : {}),
         }),
       });
+
+      if (orderResponse.status === 401) {
+        useAuthStore.getState().logout();
+        isNavigatingRef.current = false;
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+        router.push('/login?redirect=/cart');
+        return;
+      }
 
       const orderData = await orderResponse.json();
 

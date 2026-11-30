@@ -2,8 +2,8 @@
 
 > **Dự án**: BrewLite – Coffee Ordering System  
 > **Học phần**: Công nghệ Phần mềm (Software Engineering) – Assignment 2  
-> **Mã Use-case**: **UC-01: Đặt và thanh toán đơn hàng (Place Order & Payment)**  
-> **Phiên bản**: 1.0 (Chuẩn UML 2.0 Quốc Tế)  
+> **Mã Use-case**: **UC-CHECKOUT: Đặt và thanh toán đơn hàng (Place Order & Payment)** *(Ánh xạ trực tiếp tới `UC-06` Đặt hàng mới & `UC-07` Thanh toán trực tuyến trong [`srs.md`](srs.md))*  
+> **Phiên bản**: 1.1 (Chuẩn UML 2.0 Quốc Tế – Đồng bộ mã UC với SRS)  
 > **Tệp mã nguồn PlantUML**: [`docs/diagrams/usecase-checkout.puml`](../diagrams/usecase-checkout.puml)  
 > **Tệp ảnh Vector SVG**: [`docs/diagrams/usecase-checkout.svg`](../diagrams/usecase-checkout.svg)  
 > **Bản in PDF**: [`docs/requirements/usecase-checkout.pdf`](usecase-checkout.pdf)  
@@ -36,18 +36,20 @@ skinparam actorStyle default
 skinparam defaultFontName "Segoe UI", Arial, sans-serif
 skinparam defaultFontSize 12
 
+skinparam monochrome true
+
 skinparam usecase {
     BackgroundColor #FFFFFF
-    BorderColor #1E3A8A
-    BorderThickness 1.5
-    ArrowColor #2563EB
-    ArrowThickness 1.2
+    BorderColor #111827
+    BorderThickness 1.3
+    ArrowColor #374151
+    ArrowThickness 1.1
 }
 
 skinparam actor {
-    BackgroundColor #EFF6FF
-    BorderColor #1E40AF
-    BorderThickness 1.5
+    BackgroundColor #FFFFFF
+    BorderColor #111827
+    BorderThickness 1.3
 }
 
 left to right direction
@@ -57,13 +59,14 @@ actor "Khách hàng\n(Customer)" as Customer
 actor "Cổng thanh toán\n(PayOS / MoMo)" as PaymentService
 
 ' --- 2. SYSTEM BOUNDARY ---
-rectangle "Hệ thống BrewLite - Phân hệ Đặt hàng và Thanh toán" {
+rectangle "Use-Case Đặt hàng và Thanh toán" {
     usecase "Đặt và thanh toán\nđơn hàng" as UC_PlaceOrder
     usecase "Xử lý giao dịch\nthanh toán" as UC_ProcessPayment
 
     usecase "Xác thực phiên\nđăng nhập (JWT)" as UC_Auth
     usecase "Tạo đơn hàng và\nTrừ tồn kho (Transaction)" as UC_CreateOrder
     usecase "Giảm giá theo điểm\ntích lũy thành viên" as UC_Discount
+    usecase "Áp dụng mã giảm giá\n(Voucher)" as UC_Voucher
     usecase "Tích lũy điểm\nthành viên" as UC_Loyalty
     usecase "Kiểm tra Idempotency\n(Chống trừ tiền trùng)" as UC_Idempotency
     usecase "Hoàn trả tồn kho\n(Stock Rollback)" as UC_Rollback
@@ -75,14 +78,16 @@ rectangle "Hệ thống BrewLite - Phân hệ Đặt hàng và Thanh toán" {
 
     ' <<extend>> (Từ Extension trỏ VỀ Base)
     UC_Discount .up.> UC_CreateOrder : <<extend>>
+    UC_Voucher .up.> UC_CreateOrder : <<extend>>
     UC_Loyalty .up.> UC_ProcessPayment : <<extend>>
     UC_Idempotency .up.> UC_ProcessPayment : <<extend>>
     UC_Rollback .up.> UC_ProcessPayment : <<extend>>
 
     UC_Auth -[hidden]right- UC_CreateOrder
-    UC_CreateOrder -[hidden]right- UC_Loyalty
-    UC_Loyalty -[hidden]right- UC_Idempotency
-    UC_Idempotency -[hidden]right- UC_Rollback
+    UC_CreateOrder -[hidden]right- UC_Rollback
+    UC_Rollback -[hidden]right- UC_Idempotency
+    UC_Idempotency -[hidden]right- UC_Loyalty
+    UC_Discount -[hidden]right- UC_Voucher
 }
 
 Customer -[hidden]right- PaymentService
@@ -98,15 +103,17 @@ PaymentService -down- UC_ProcessPayment
 
 ---
 
-## 3. Đặc tả chi tiết từng Use-Case (Đánh số tuần tự từ UC-01 đến UC-08)
+## 3. Đặc tả chi tiết từng Use-Case trong Phân hệ Đặt hàng & Thanh toán (`UC-CHECKOUT`)
 
-Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong phân hệ Đặt hàng và Thanh toán của BrewLite, được đánh số tuần tự từ **UC-01** đến **UC-08** theo đúng cấu trúc tiêu chuẩn:
+> **Quy ước đánh số tránh trùng lặp với Sơ đồ tổng quát ([`srs.md`](srs.md), `UC-01` – `UC-15`)**: Use-Case trọng tâm được định danh là **`UC-CHECKOUT`** (tổng hợp từ `UC-06` Đặt hàng mới & `UC-07` Thanh toán trực tuyến trong SRS), và 8 use-case con bên trong được đánh mã nội bộ từ **`UC-C01`** đến **`UC-C08`**.
 
-### 3.1. UC-01: Đặt và thanh toán đơn hàng (Use-Case Tổng hợp Trọng tâm)
+### 3.1. UC-CHECKOUT: Đặt và thanh toán đơn hàng (Use-Case Tổng hợp Trọng tâm — tương ứng `UC-06` & `UC-07` trong SRS)
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-01 -- Đặt và thanh toán đơn hàng** |
+| **Usecase ID** | **UC-CHECKOUT (`UC-06` + `UC-07` trong SRS) -- Đặt và thanh toán đơn hàng** |
+| **Liên kết Yêu cầu (SRS)** | `FR-03`, `FR-04`, `FR-05`, `FR-06`, `FR-07`, `FR-10`, `FR-11`, `FR-13`, `NFR-02`, `NFR-03` |
+| **Actor & Trigger** | **Actors**: Khách hàng (`Customer` – Chính), Cổng thanh toán (`PayOS / MoMo` – Phụ).<br>**Trigger**: Khách hàng nhấn nút **"Thanh toán"** tại màn hình Giỏ hàng (`/cart`). |
 | **Tóm tắt** | Chức năng cho phép Khách hàng kiểm tra giỏ hàng, áp dụng giảm giá dựa trên điểm tích lũy thành viên, kiểm tra và trừ tồn kho bằng Database Transaction an toàn, thực hiện thanh toán qua Cổng thanh toán (hỗ trợ Idempotency chống trừ tiền trùng), hoàn trả tồn kho nếu giao dịch thất bại và tích lũy điểm thưởng thành viên khi hoàn tất. |
 | **Dòng sự kiện chính** | 1. **Khách hàng (Customer)** truy cập giỏ hàng (`/cart`) trên **Next.js UI**, có thể nhập mã giảm giá (`voucherCode`) và nhấn nút **"Thanh toán"**.<br>2. **Next.js UI** kiểm tra phiên đăng nhập (JWT Token) ở `useAuthStore`; nếu hợp lệ, gửi yêu cầu tạo đơn hàng `POST /api/orders` kèm `items` và `voucherCode` (nếu có).<br>3. **NestJS API** xác thực JWT token (`JwtAuthGuard`), trích xuất `userId`, kiểm tra điểm `loyaltyPoints` và tính chiết khấu hạng thành viên + voucher.<br>4. **NestJS API** mở Transaction (`$transaction`) trên **PostgreSQL**: kiểm tra và trừ tồn kho nguyên liệu (`Ingredient.stock` theo `ProductRecipeItem`), cập nhật `Product.version` theo khóa lạc quan, lưu bản ghi `Order` với trạng thái `PENDING` cùng `OrderItem`, `OrderItemTopping`.<br>5. **Next.js UI** nhận phản hồi tạo đơn thành công (`orderId`), chuyển sang trang `/checkout` hiển thị tóm tắt đơn và đếm ngược giữ chỗ (5 phút).<br>6. Khách hàng chọn phương thức thanh toán (`WALLET` / `CARD` / `PayOS` / `MoMo`) và nhấn **"Xác nhận thanh toán"**.<br>7. **Next.js UI** sinh mã `idempotencyKey` (UUID v4) và gửi yêu cầu thanh toán `POST /api/payments` kèm `orderId`, `method`, `amount` và `idempotencyKey` đến **NestJS API**.<br>8. **NestJS API** kiểm tra khóa `idempotencyKey` trong CSDL chống trùng lặp, sau đó xử lý giao dịch hoặc chuyển tiếp sang **Cổng thanh toán (PayOS / MoMo)**.<br>9. Khi giao dịch thành công (`SUCCESS`), **NestJS API** mở Database Transaction: lưu bản ghi `Payment`, cập nhật `Order` sang `PAID`, cộng điểm tích lũy thành viên vào `User.loyaltyPoints`, ghi lịch sử vào `LoyaltyTransaction`, và phản hồi HTTP `200/201`.<br>10. **Next.js UI** nhận kết quả thành công, xóa giỏ hàng (`clearCart()`) và điều hướng khách hàng đến màn hình chi tiết đơn hàng (`/orders/:id`). |
 | **Dòng sự kiện phụ** | - **2a. Phiên đăng nhập hết hạn hoặc chưa đăng nhập**: Next.js UI bảo lưu giỏ hàng ở LocalStorage và chuyển hướng người dùng đến trang Đăng nhập (`/login?redirect=/cart`).<br>- **3a. Khách hàng chưa đạt mốc tích lũy điểm**: Không áp dụng chiết khấu hạng thành viên (giữ nguyên giá gốc hoặc chỉ áp dụng voucher nếu có).<br>- **4a. Nguyên liệu hết hàng hoặc xung đột tồn kho (Optimistic Lock)**: NestJS API hủy bỏ Transaction (Rollback 100%) và trả về HTTP 400/409; Next.js UI hiển thị banner cảnh báo để điều chỉnh giỏ hàng.<br>- **8a. Gửi lại request với Idempotency Key đã tồn tại**: NestJS API phát hiện khóa đã xử lý, lập tức trả về kết quả cũ mà không gọi Cổng thanh toán lần 2 (chống trừ tiền trùng).<br>- **9a. Thanh toán bị hủy hoặc hết thời gian chờ (Timeout)**: Hệ thống kích hoạt hoàn trả tồn kho nguyên liệu (`cancelOrder`), cập nhật trạng thái đơn sang `CANCELLED` hoặc `PAYMENT_FAILED` và hoàn lại món về giỏ hàng (`/cart?status=cancelled`). |
@@ -115,11 +122,11 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.2. UC-02: Xác thực phiên đăng nhập (JWT)
+### 3.2. UC-C01: Xác thực phiên đăng nhập (JWT) *(ánh xạ `UC-11` trong SRS)*
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-02 -- Xác thực phiên đăng nhập (JWT)** |
+| **Usecase ID** | **UC-C01 -- Xác thực phiên đăng nhập (JWT)** |
 | **Tóm tắt** | Chức năng kiểm tra tính hợp lệ và thời hạn của JSON Web Token (JWT Bearer) trong request header nhằm xác thực danh tính khách hàng trước khi cho phép thực hiện các thao tác đặt hàng và thanh toán. |
 | **Dòng sự kiện chính** | 1. Next.js UI lấy chuỗi Bearer Token từ bộ nhớ LocalStorage và đính kèm vào Header `Authorization: Bearer <token>` của HTTP request.<br>2. Next.js UI gửi request đến NestJS API.<br>3. `AuthGuard` tại NestJS API chặn request và trích xuất chuỗi token từ Header.<br>4. `JwtService` thực hiện giải mã (verify signature) bằng secret key của hệ thống và kiểm tra thời hạn sống (`exp`) của token.<br>5. Hệ thống trích xuất thông tin người dùng (`userId`, `role`, `email`) và gán vào context đối tượng `Request.user`.<br>6. NestJS API cho phép request tiếp tục đi vào controller xử lý đơn hàng. |
 | **Dòng sự kiện phụ** | - **1a. Token không tồn tại (chưa đăng nhập)**: Next.js UI chuyển hướng người dùng sang trang Đăng nhập (`/login?redirect=/checkout`).<br>- **4a. Token không hợp lệ hoặc bị giả mạo**: NestJS API từ chối request và trả về mã lỗi HTTP 401 Unauthorized.<br>- **4b. Token đã hết hạn (Expired Token)**: NestJS API trả về HTTP 401; UI xóa token cũ trong LocalStorage và yêu cầu khách hàng đăng nhập lại. |
@@ -128,11 +135,11 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.3. UC-03: Tạo đơn hàng và Trừ tồn kho (Transaction)
+### 3.3. UC-C02: Tạo đơn hàng và Trừ tồn kho (Transaction)
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-03 -- Tạo đơn hàng và Trừ tồn kho (Transaction)** |
+| **Usecase ID** | **UC-C02 -- Tạo đơn hàng và Trừ tồn kho (Transaction)** |
 | **Tóm tắt** | Chức năng khởi tạo bản ghi đơn hàng ở trạng thái `PENDING` và đồng thời trừ số lượng tồn kho theo cơ chế Khóa lạc quan (Optimistic Concurrency Control qua trường `version`) trong một Atomic Database Transaction an toàn. |
 | **Dòng sự kiện chính** | 1. Next.js UI gửi request `POST /api/orders` kèm chi tiết giỏ hàng, `voucherCode` (nếu có) và Bearer JWT Token đến NestJS API.<br>2. NestJS API kiểm tra sự tồn tại của các sản phẩm và topping trong đơn hàng.<br>3. NestJS API mở Transaction nguyên tử trên PostgreSQL (`prisma.$transaction`).<br>4. Hệ thống truy vấn công thức `ProductRecipeItem` theo kích cỡ và kiểm tra tồn kho nguyên liệu `Ingredient.stock` cùng trường `Product.version`.<br>5. Nếu `Ingredient.stock >= needed`, hệ thống trừ tồn kho nguyên liệu (`stock = stock - needed`) và tăng phiên bản sản phẩm (`version = version + 1`) với điều kiện `version` khớp.<br>6. Hệ thống tính lại đơn giá từ DB, áp dụng chiết khấu thành viên + voucher, tạo bản ghi `Order` ở trạng thái `PENDING` cùng `OrderItem` và `OrderItemTopping`.<br>7. Database Transaction commit thành công; NestJS API phản hồi HTTP 201 Created kèm `orderId` và `total`. |
 | **Dòng sự kiện phụ** | - **5a. Tồn kho không đủ (`stock < qty`)**: Transaction tự động Rollback 100%, API trả về HTTP 400 Bad Request kèm thông báo sản phẩm đã hết hàng.<br>- **5b. Xung đột ghi đồng thời (Optimistic Lock -- sai `version`)**: Transaction Rollback, trả về HTTP 409 Conflict yêu cầu khách hàng thử lại.<br>- **6a. Lỗi kết nối CSDL hoặc gián đoạn transaction**: Hệ thống Rollback toàn bộ, không có đơn hàng rác nào được lưu lại. |
@@ -141,11 +148,11 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.4. UC-04: Giảm giá theo điểm tích lũy thành viên
+### 3.4. UC-C03: Giảm giá theo điểm tích lũy thành viên
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-04 -- Giảm giá theo điểm tích lũy thành viên** |
+| **Usecase ID** | **UC-C03 -- Giảm giá theo điểm tích lũy thành viên** |
 | **Tóm tắt** | Chức năng tự động xác định mức chiết khấu phần trăm trên tổng giá trị đơn hàng dựa trên số điểm tích lũy và hạng thành viên của khách hàng (Bạc $\ge 20$ điểm: 5%, Vàng $\ge 50$ điểm: 10%, Kim Cương $\ge 100$ điểm: 15%). |
 | **Dòng sự kiện chính** | 1. Trong quá trình tính toán giá trị đơn hàng, NestJS API truy vấn điểm tích lũy (`loyaltyPoints`) của khách hàng từ bảng `User`.<br>2. Hệ thống đối chiếu điểm số với các mốc xếp hạng thành viên: Dưới 20 điểm (0%); Từ 20 đến 49 điểm (Bạc - 5%); Từ 50 đến 99 điểm (Vàng - 10%); Từ 100 điểm trở lên (Kim Cương - 15%).<br>3. Hệ thống tính số tiền giảm giá (`discountAmount`) và tính lại tổng tiền thanh toán: `finalAmount = totalAmount - discountAmount`.<br>4. Hệ thống lưu giá trị chiết khấu vào đơn hàng và phản hồi về cho Next.js UI hiển thị chi tiết số tiền được giảm cho khách hàng. |
 | **Dòng sự kiện phụ** | - **2a. Khách hàng chưa đạt mốc 20 điểm**: Không áp dụng chiết khấu (`discountAmount = 0`), tổng tiền thanh toán giữ nguyên giá gốc.<br>- **3a. Lỗi truy xuất điểm tích lũy**: Hệ thống mặc định tính theo giá gốc để không gián đoạn quy trình đặt hàng của khách. |
@@ -154,11 +161,11 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.5. UC-05: Xử lý giao dịch thanh toán
+### 3.5. UC-C04: Xử lý giao dịch thanh toán
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-05 -- Xử lý giao dịch thanh toán** |
+| **Usecase ID** | **UC-C04 -- Xử lý giao dịch thanh toán** |
 | **Tóm tắt** | Chức năng tiếp nhận yêu cầu thanh toán cho đơn hàng đã tạo, kiểm tra Idempotency, chuyển tiếp giao dịch sang Cổng thanh toán (PayOS / MoMo), cập nhật trạng thái đơn hàng sang `PAID` và kích hoạt tích lũy điểm khi thành công. |
 | **Dòng sự kiện chính** | 1. Next.js UI gửi yêu cầu `POST /api/payments` kèm `orderId`, phương thức thanh toán (`WALLET`/`CARD`), `amount` và `idempotencyKey` đến NestJS API.<br>2. NestJS API kiểm tra trạng thái đơn hàng trong CSDL (phải là `PENDING`, không phải `CANCELLED`/`PAID`/`COMPLETED`).<br>3. Kích hoạt kiểm tra Idempotency để xác minh `idempotencyKey` chưa từng được thực hiện.<br>4. NestJS API xử lý thanh toán mô phỏng hoặc gọi sang API Cổng thanh toán (PayOS / MoMo).<br>5. Khi giao dịch thành công (`SUCCESS`), NestJS API mở Transaction tạo bản ghi `Payment`, cập nhật trạng thái đơn hàng thành `PAID`.<br>6. Kích hoạt use-case tích lũy điểm thành viên vào `User.loyaltyPoints` và ghi bảng `LoyaltyTransaction`.<br>7. NestJS API phản hồi thành công để Next.js UI xóa giỏ hàng và chuyển sang `/orders/:id`. |
 | **Dòng sự kiện phụ** | - **2a. Đơn hàng không tồn tại hoặc đã được thanh toán trước đó**: NestJS API từ chối và trả về HTTP 400 Bad Request.<br>- **5a. Cổng thanh toán từ chối hoặc giao dịch thất bại (Ví không đủ tiền, lỗi thẻ)**: Cổng thanh toán phản hồi `FAILED` $\rightarrow$ Kích hoạt use-case Hoàn trả tồn kho (Stock Rollback), đơn hàng chuyển sang `PAYMENT_FAILED`.<br>- **5b. Cổng thanh toán mất kết nối hoặc quá thời gian (Timeout)**: Giữ nguyên trạng thái đơn hàng là `PENDING` để phục vụ cơ chế đối soát sau. |
@@ -167,11 +174,11 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.6. UC-06: Kiểm tra Idempotency (Chống trừ tiền trùng)
+### 3.6. UC-C05: Kiểm tra Idempotency (Chống trừ tiền trùng)
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-06 -- Kiểm tra Idempotency (Chống trừ tiền trùng)** |
+| **Usecase ID** | **UC-C05 -- Kiểm tra Idempotency (Chống trừ tiền trùng)** |
 | **Tóm tắt** | Chức năng kiểm tra tính duy nhất của mã khóa Idempotency trong CSDL trước khi thực hiện giao dịch tài chính, ngăn chặn tình trạng khách hàng bị trừ tiền hai lần khi mạng lag hoặc bấm gửi nhiều lần. |
 | **Dòng sự kiện chính** | 1. PaymentsService tiếp nhận chuỗi `idempotencyKey` từ request thanh toán của Client.<br>2. Hệ thống thực hiện truy vấn bảng `Payment` trong PostgreSQL theo trường `idempotencyKey`.<br>3. Nếu khóa **CHƯA** tồn tại trong CSDL: Hệ thống ghi nhận khóa này và cho phép tiếp tục quy trình gọi sang Cổng thanh toán. |
 | **Dòng sự kiện phụ** | - **3a. Khóa ĐÃ tồn tại với trạng thái `COMPLETED`**:<br>1. Hệ thống nhận diện đây là yêu cầu gửi lại (retry do mạng lag).<br>2. Hệ thống lập tức ngắt luồng gọi sang Cổng thanh toán (chặn hoàn toàn việc trừ tiền lần 2).<br>3. Hệ thống lấy dữ liệu kết quả thanh toán trước đó trong CSDL và phản hồi ngay HTTP 200 OK kèm thông tin giao dịch cũ.<br>- **3b. Khóa ĐÃ tồn tại với trạng thái `PROCESSING`**: Hệ thống trả về HTTP 409 Conflict thông báo giao dịch đang được xử lý, đề nghị khách hàng chờ kết quả. |
@@ -180,11 +187,11 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.7. UC-07: Hoàn trả tồn kho (Stock Rollback)
+### 3.7. UC-C06: Hoàn trả tồn kho (Stock Rollback)
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-07 -- Hoàn trả tồn kho (Stock Rollback)** |
+| **Usecase ID** | **UC-C06 -- Hoàn trả tồn kho (Stock Rollback)** |
 | **Tóm tắt** | Chức năng tự động cộng bù lại số lượng tồn kho của các sản phẩm đã tạm trừ trước đó khi giao dịch thanh toán bị từ chối hoặc thất bại, giải phóng hàng tồn ảo cho các khách hàng khác đặt mua. |
 | **Dòng sự kiện chính** | 1. Khi nhận tín hiệu thanh toán thất bại (`FAILED`) từ Cổng thanh toán hoặc lỗi hệ thống:<br>2. NestJS API mở Transaction nguyên tử trong PostgreSQL.<br>3. Cập nhật trạng thái của đơn hàng `Order` sang `PAYMENT_FAILED`.<br>4. Hệ thống truy vấn danh sách các món và số lượng mua tương ứng từ bảng `OrderItem`.<br>5. Với từng sản phẩm, hệ thống thực hiện hoàn kho: `stock = stock + quantity`, đồng thời tăng `version = version + 1`.<br>6. Hệ thống commit Transaction hoàn kho và ghi log kiểm toán sự kiện (Audit Log: Stock Rollback Completed).<br>7. Phản hồi thông báo lỗi về Next.js UI để khách hàng có thể chọn phương thức thanh toán khác hoặc đặt lại. |
 | **Dòng sự kiện phụ** | - **4a. Không tìm thấy chi tiết món trong đơn hàng**: Hệ thống phát tín hiệu cảnh báo khẩn cấp (Critical Log) để quản trị viên kiểm tra dữ liệu thủ công. |
@@ -193,16 +200,29 @@ Dưới đây là bảng đặc tả chi tiết cho toàn bộ 8 Use-Case trong 
 
 ---
 
-### 3.8. UC-08: Tích lũy điểm thành viên
+### 3.8. UC-C07: Tích lũy điểm thành viên
 
 | Thuộc tính | Chi tiết đặc tả Use-Case |
 | :--- | :--- |
-| **Usecase ID** | **UC-08 -- Tích lũy điểm thành viên** |
+| **Usecase ID** | **UC-C07 -- Tích lũy điểm thành viên** |
 | **Tóm tắt** | Chức năng tính toán và tự động cộng điểm thưởng tích lũy vào tài khoản khách hàng sau khi đơn hàng được thanh toán thành công ($10.000\text{ VNĐ} = 1\text{ điểm}$). |
 | **Dòng sự kiện chính** | 1. Sau khi Cổng thanh toán phản hồi `SUCCESS` và đơn hàng chuyển sang `PAID`:<br>2. NestJS API lấy giá trị thanh toán thực tế (`total`) của đơn hàng.<br>3. Hệ thống tính số điểm thưởng tích lũy: `pointsEarned = Math.floor(total / 10000)`.<br>4. NestJS API cộng điểm vào trường `loyaltyPoints` của người dùng trong bảng `User`: `loyaltyPoints = loyaltyPoints + pointsEarned`.<br>5. Hệ thống ghi lại bản ghi lịch sử cộng điểm vào bảng `LoyaltyTransaction` (`type: 'EARN'`, `balanceAfter`, `reason`).<br>6. Phản hồi số điểm mới tích lũy (`pointsEarned`) về Next.js UI để hiển thị thông báo trên màn hình chi tiết đơn hàng. |
 | **Dòng sự kiện phụ** | - **3a. Tổng tiền đơn hàng dưới 10.000 VNĐ**: Số điểm tích lũy cộng thêm là 0 điểm.<br>- **4a. Gặp lỗi khi cộng điểm vào CSDL**: Không làm gián đoạn trạng thái đơn hàng (đơn hàng vẫn là `PAID`), tác vụ cộng điểm được đẩy vào hàng đợi retry để xử lý lại. |
 | **Tiền điều kiện** | Đơn hàng đã được thanh toán thành công và chuyển sang trạng thái `PAID`. |
 | **Hậu điều kiện** | - **Thành công**: Điểm thưởng của khách hàng được cập nhật tăng thêm tương ứng, khách hàng có thể dùng điểm để nâng hạng và nhận chiết khấu cho các đơn hàng tiếp theo.<br>- **Thất bại**: Không ảnh hưởng đến đơn hàng đã thanh toán thành công. |
+
+---
+
+### 3.9. UC-C08: Áp dụng mã giảm giá (Voucher)
+
+| Thuộc tính | Chi tiết đặc tả Use-Case |
+| :--- | :--- |
+| **Usecase ID** | **UC-C08 -- Áp dụng mã giảm giá (Voucher)** |
+| **Tóm tắt** | Chức năng cho phép khách hàng nhập hoặc chọn mã khuyến mãi/voucher tại màn hình Giỏ hàng (`/cart`) (ví dụ: `WELCOME10`, `GIAM20K`, `VIPGOLD`), kiểm tra tính hợp lệ và điều kiện đơn tối thiểu qua API, sau đó tự động trừ vào tổng thanh toán khi tạo đơn hàng (`POST /api/orders`). |
+| **Dòng sự kiện chính** | 1. Tại màn hình Giỏ hàng (`/cart`), khách hàng nhập mã giảm giá vào ô **Mã giảm giá / Voucher** (hoặc chọn từ các mã gợi ý) và nhấn **"Áp dụng"**.<br>2. **Next.js UI** chuẩn hóa mã (`trim().toUpperCase()`) và gửi yêu cầu `GET /api/orders/voucher/:code?subtotal=<subtotal>` đến **NestJS API**.<br>3. **NestJS API** truy vấn bảng `Promotion` kiểm tra mã tồn tại, trạng thái hiệu lực, thời hạn sử dụng và giá trị đơn hàng tối thiểu (`minOrderValue`).<br>4. **NestJS API** tính số tiền được giảm theo loại khuyến mãi (`PERCENTAGE` hoặc `FIXED_AMOUNT`) và trả về thông tin voucher hợp lệ.<br>5. **Next.js UI** hiển thị mức giảm giá voucher cộng dồn cùng chiết khấu hạng thành viên (tổng giảm tối đa không vượt quá `subtotal`) và cập nhật tổng tiền tạm tính.<br>6. Khi khách hàng nhấn **"Thanh toán"**, **Next.js UI** gửi kèm `voucherCode` trong payload `POST /api/orders`; **NestJS API** xác thực lại và lưu `promotionId`, `discountAmount` vào bản ghi `Order` trong Transaction. |
+| **Dòng sự kiện phụ** | - **3a. Mã giảm giá không tồn tại, hết hạn hoặc chưa đạt giá trị đơn tối thiểu**: NestJS API trả về lỗi HTTP 400/404; Next.js UI hiển thị thông báo lỗi ngay dưới ô nhập mã và giữ nguyên tổng tiền ban đầu.<br>- **5a. Khách hàng thay đổi số lượng món trong giỏ khiến `subtotal < minOrderValue`**: UI tự động tính lại `voucherDiscount = 0` và chỉ áp dụng khi đủ điều kiện. |
+| **Tiền điều kiện** | Giỏ hàng có ít nhất 1 sản phẩm (`subtotal > 0`) và khách hàng nhập mã voucher vào ô nhập liệu tại `/cart`. |
+| **Hậu điều kiện** | - **Thành công**: Giá trị giảm từ voucher được hiển thị trên giỏ hàng và được ghi nhận chính xác vào `Order.discountAmount` và `Order.promotionId` khi tạo đơn.<br>- **Thất bại**: Không áp dụng giảm giá voucher, đơn hàng vẫn có thể tiếp tục đặt bình thường với giá gốc hoặc chỉ giảm giá thành viên. |
 
 ---
 

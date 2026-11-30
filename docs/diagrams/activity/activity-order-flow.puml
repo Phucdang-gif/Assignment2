@@ -1,33 +1,34 @@
 @startuml activity-order-flow
 !theme plain
+skinparam monochrome true
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName "Segoe UI", Arial, sans-serif
-skinparam defaultFontSize 15
+skinparam defaultFontSize 13
 
 skinparam activity {
     BackgroundColor #FFFFFF
-    BorderColor #2D3748
-    ArrowColor #4A5568
+    BorderColor #111827
+    ArrowColor #374151
     DiamondBackgroundColor #FFFFFF
-    DiamondBorderColor #2D3748
-    FontSize 15
-    Padding 12
-    Margin 8
+    DiamondBorderColor #111827
+    FontSize 13
+    Padding 8
+    Margin 6
 }
 
 skinparam swimlane {
-    BorderColor #2D3748
-    TitleFontSize 15
+    BorderColor #111827
+    TitleFontSize 14
     TitleFontStyle bold
     BackgroundColor #FFFFFF
-    Padding 20
+    Padding 14
 }
 
-skinparam wrapWidth 260
-skinparam maxMessageSize 260
+skinparam wrapWidth 220
+skinparam maxMessageSize 220
 
-title SƠ ĐỒ HOẠT ĐỘNG TỔNG QUÁT LUỒNG ĐẶT VÀ THANH TOÁN ĐỒ UỐNG (BREWLITE END-TO-END FLOW)\nMã truy vết: Activity-01 (Đáp ứng tiêu chuẩn Task 2.1)
+title ACTIVITY DIAGRAM
 
 |Customer|
 |Next.js UI|
@@ -37,200 +38,196 @@ title SƠ ĐỒ HOẠT ĐỘNG TỔNG QUÁT LUỒNG ĐẶT VÀ THANH TOÁN ĐỒ
 
 |Customer|
 start
-:Truy cập ứng dụng BrewLite (PWA / Mobile Web);
+:Truy cập ứng dụng BrewLite\n(PWA / Mobile Web);
 
 |Next.js UI|
 :Gửi yêu cầu GET /api/products;
 
 |NestJS API & DB|
-:Truy vấn danh sách đồ uống active từ Database;
-:Trả về danh mục sản phẩm kèm số lượng tồn kho (stock);
+:Truy vấn danh sách đồ uống active\nvà tính tồn kho từ nguyên liệu (stock);
+:Trả về danh mục sản phẩm kèm stock;
 
 |Next.js UI|
-:Render giao diện Menu đồ uống (Mobile-First);
+:Render giao diện Menu đồ uống;
 
 |Customer|
 :Xem danh mục và chọn món đồ uống;
 
 |Next.js UI|
-if (Sản phẩm còn hàng? (stock > 0)) then ([Còn hàng])
-    :Mở trang chi tiết món (/product/[id])\n(Size, Topping);
+if (Sản phẩm còn hàng?\n(stock > 0)) then ([Còn hàng])
+    :Mở trang chi tiết món (/product/[id])\n(Size, Topping, tồn kho theo size);
 else ([Hết hàng / stock = 0])
-    :Hiển thị nhãn "Hết hàng" (Vô hiệu hóa nút chọn);
+    :Hiển thị nhãn "Hết hàng"\n(Vô hiệu hóa nút chọn ngay trên Menu);
     |Customer|
     :Chọn món đồ uống khác;
     detach
 endif
 
 |Customer|
-:Chọn kích thước (Size S / M / L);
-:Chọn danh sách Topping đi kèm;
-:Bấm "Thêm vào giỏ hàng";
+:Chọn kích cỡ (Size S / M / L),\nTopping và bấm "Thêm vào giỏ hàng";
 
 |Next.js UI|
 :Cập nhật giỏ hàng cục bộ (cartStore);
-:Tính lại tổng tiền: sum((Giá size + Topping) * SL);
-:Hiển thị thông báo "Đã thêm vào giỏ hàng";
+:Hiển thị thông báo "Đã thêm vào giỏ";
 
 |Customer|
-:Mở giỏ hàng kiểm tra danh sách món;
-:Bấm nút "Tiến hành đặt hàng";
+:Mở Giỏ hàng (/cart) kiểm tra món;
+
+|Next.js UI|
+:Tự động tính chiết khấu hạng thành viên\ntheo loyaltyPoints (0% / 5% / 10% / 15%);
+
+|Customer|
+' ========================================================
+' 1. NHÁNH RẼ: NHẬP MÃ GIẢM GIÁ (VOUCHER)
+' ========================================================
+if (Khách có nhập mã giảm giá\n/ Voucher?) then ([Có nhập mã])
+    :Nhập mã (WELCOME10, GIAM20K,\nVIPGOLD) và bấm "Áp dụng";
+    |Next.js UI|
+    :Gửi GET /api/orders/voucher/:code\n?subtotal=...;
+    |NestJS API & DB|
+    :Kiểm tra bảng Promotion (hiệu lực,\nhạn dùng, đơn tối thiểu minOrderValue);
+    |Next.js UI|
+    :Áp dụng giảm giá Voucher + hạng thành viên\n(hoặc báo lỗi 400 nếu mã không hợp lệ);
+else ([Không nhập mã])
+endif
+
+|Customer|
+:Bấm nút "Thanh toán";
 
 |Next.js UI|
 ' ========================================================
-' 1. NHÁNH RẼ: KIỂM TRA ĐĂNG NHẬP (AUTHENTICATION)
+' 2. NHÁNH RẼ: KIỂM TRA ĐĂNG NHẬP (JWT)
 ' ========================================================
-if (Khách hàng đã đăng nhập? (Có JWT Token hợp lệ)) then ([Đã đăng nhập])
-    :Lấy accessToken (Bearer JWT) từ authStore;
+if (Khách hàng đã đăng nhập?\n(Có JWT Token hợp lệ)) then ([Đã đăng nhập])
+    :Lấy accessToken (Bearer JWT)\ntừ authStore;
 else ([Chưa đăng nhập])
-    :Lưu tạm trạng thái giỏ hàng;
-    :Chuyển hướng (Redirect) sang trang Đăng nhập / Đăng ký;
+    :Lưu tạm giỏ hàng (localStorage)\nvà chuyển sang /login?redirect=/cart;
     |Customer|
-    :Nhập thông tin tài khoản (Email & Password);
+    :Nhập Email & Password;
     |Next.js UI|
-    :Gửi POST /api/auth/login hoặc POST /api/auth/register;
+    :Gửi POST /api/auth/login hoặc\nPOST /api/auth/register;
     |NestJS API & DB|
-    :Xác thực mật khẩu (bcrypt) và cấp Token JWT;
+    :Xác thực mật khẩu (bcrypt)\nvà cấp Token JWT;
     |Next.js UI|
-    :Lưu Token JWT vào authStore;
-    :Tự động điều hướng quay lại trang Giỏ hàng (/cart);
+    :Lưu JWT vào authStore và\nđiều hướng quay lại /cart;
 endif
 
 |Next.js UI|
-:Gửi request POST /api/orders\n(giỏ hàng, voucherCode? + JWT);
+:Gửi POST /api/orders\n(items, voucherCode? + Bearer JWT);
 
 |NestJS API & DB|
 :Bắt đầu Database Transaction ($transaction);
 ' ========================================================
-' 2. NHÁNH RẼ: KIỂM TRA TỒN KHO & OPTIMISTIC LOCKING
+' 3. NHÁNH RẼ: KIỂM TRA TỒN KHO & OPTIMISTIC LOCKING
 ' ========================================================
-:Kiểm tra tồn kho nguyên liệu (stock) của từng món;
+:Kiểm tra tồn kho nguyên liệu\n(Ingredient.stock >= needed);
 
-if (Tồn kho đáp ứng đủ số lượng yêu cầu?) then ([Đủ số lượng])
+if (Đủ nguyên liệu & không xung đột\nProduct.version?) then ([Đủ tồn kho])
     :Optimistic Lock (Product.version)\n& Trừ tồn kho Ingredient.stock;
-    :Tạo bản ghi Order mới với trạng thái 'PENDING';
-    :Tạo các bản ghi OrderItem và OrderItemTopping;
-    :Commit Transaction thành công;
-    :Trả về { orderId, total, status: 'PENDING' };
-else ([Hết hàng / Thiếu tồn kho])
-    :Rollback Database Transaction;
+    :Xác thực lại voucherCode & tính lại\nchiết khấu thành viên + voucher;
+    :Tạo Order ('PENDING', giữ kho 5 phút),\nOrderItem & OrderItemTopping;
+    :Commit Transaction & trả về\n{ orderId, total, status: 'PENDING' };
+else ([Thiếu nguyên liệu / Xung đột ghi])
+    :Rollback toàn bộ Transaction;
     :Ném lỗi 400 Bad Request / 409 Conflict;
     |Next.js UI|
-    :Hiển thị Toast: "Sản phẩm không đủ tồn kho, vui lòng chọn lại!";
+    :Hiển thị banner cảnh báo (cartAlert);
     |Customer|
-    :Quay lại Giỏ hàng để điều chỉnh số lượng;
+    :Điều chỉnh lại số lượng trong giỏ hàng;
     detach
 endif
 
 |Next.js UI|
-:Nhận orderId và chuyển hướng sang màn hình Thanh toán;
+:Lưu thông tin đơn, bật đồng hồ giữ chỗ\n5 phút và chuyển sang /checkout;
 
 ' ========================================================
 ' CHECKOUT & PAYMENT
 ' ========================================================
 |Customer|
-:Đơn hàng PENDING sẵn sàng thanh toán;
-note right
-  **CHECKOUT & PAYMENT:**
-  Đơn hàng đã được tạo trong Database
-  với trạng thái PENDING, mã orderId và tổng tiền
-end note
-
-:Chọn phương thức thanh toán (Ví điện tử WALLET / Thẻ CARD);
+:Chọn phương thức thanh toán\n(VietQR PayOS / Ví MoMo);
 :Bấm nút "Xác nhận thanh toán";
 
 |Next.js UI|
-:Tạo mã chống trùng lặp idempotencyKey (UUID);
-:Gửi thanh toán (PayOS/MoMo/API);
-note right: Payload: { orderId, amount, method, idempotencyKey }
+:Sinh idempotencyKey (UUID v4);
+:Gửi yêu cầu thanh toán\n(PayOS / MoMo / POST /api/payments);
 
 |NestJS API & DB|
-:Kiểm tra idempotencyKey trong bảng Payment;
-if (Khóa thanh toán đã tồn tại trong DB?) then ([Đã xử lý trước đó])
-    :Trả về kết quả giao dịch cũ (tránh trừ tiền 2 lần);
+:Kiểm tra idempotencyKey\ntrong bảng Payment;
+if (Khóa thanh toán đã tồn tại\ntrong DB?) then ([Đã xử lý trước đó])
+    :Trả về kết quả giao dịch cũ\n(chống trừ tiền 2 lần);
     detach
 else ([Giao dịch mới])
-    :Gửi yêu cầu thanh toán sang Cổng thanh toán;
+    :Tạo liên kết / QR và chuyển sang\nCổng thanh toán (PayOS / MoMo);
 endif
 
 |Payment Service|
-:Xử lý kiểm tra tài khoản và trừ tiền;
+:Xử lý giao dịch trừ tiền\nvà gửi Webhook / IPN phản hồi;
 
 ' ========================================================
-' 3. NHÁNH RẼ: KẾT QUẢ XỬ LÝ THANH TOÁN
+' 4. NHÁNH RẼ: KẾT QUẢ THANH TOÁN
 ' ========================================================
-if (Giao dịch thanh toán thành công?) then ([Thanh toán THÀNH CÔNG])
-    :Phản hồi kết quả TRANSACTION_SUCCESS;
-    
+if (Giao dịch thanh toán\nthành công?) then ([Thành công])
+    :Phản hồi TRANSACTION_SUCCESS;
+
     |NestJS API & DB|
-    :Lưu bản ghi Payment mới kèm idempotencyKey;
-    :Cập nhật trạng thái Order thành 'PAID';
-    :Tự động tích lũy điểm thưởng (loyaltyPoints) cho khách;
-    :Commit Transaction & trả về 200 OK;
-    
+    :Xác thực chữ ký Webhook/IPN,\nlưu Payment kèm idempotencyKey;
+    :Cập nhật Order thành 'PAID'\n(atomic updateMany);
+    :Cộng loyaltyPoints (1đ / 10.000đ)\nvà ghi lịch sử LoyaltyTransaction;
+    :Commit Transaction & phản hồi 200 OK;
+
     |Next.js UI|
-    :Hiển thị màn hình "Đặt hàng & Thanh toán thành công!";
-    :Điều hướng sang màn hình Theo dõi đơn hàng (Tracking);
-    
+    :Xóa giỏ hàng (clearCart()), hiển thị\nthành công & chuyển sang /orders/[id];
+
     ' ========================================================
-    ' GIAI ĐOẠN QUẦY PHA CHẾ (BARISTA FULFILLMENT)
+    ' GIAI ĐOẠN QUẦY PHA CHẾ (BARISTA KDS)
     ' ========================================================
     |Barista|
-    :Màn hình quầy hiển thị đơn hàng mới (PAID);
-    :Bấm tiếp nhận đơn và bắt đầu pha chế;
-    
+    :Màn hình KDS (/barista) hiển thị đơn PAID;
+    :Tiếp nhận đơn & bắt đầu pha chế\n(PATCH /api/orders/barista/:id/prepare);
+
     |NestJS API & DB|
-    :Cập nhật trạng thái Order thành 'PREPARING';
-    
+    :Cập nhật trạng thái Order -> 'PREPARING';
+
     |Barista|
-    :Pha chế đồ uống theo đúng kích thước & topping;
-    :Hoàn tất pha chế, bấm xác nhận "Món đã sẵn sàng";
-    
+    :Pha chế xong & bấm "Món đã sẵn sàng"\n(PATCH /api/orders/barista/:id/ready);
+
     |NestJS API & DB|
-    :Cập nhật trạng thái Order thành 'READY';
-    
+    :Cập nhật trạng thái Order -> 'READY';
+
     |Next.js UI|
-    :Cập nhật trạng thái đơn thời gian thực: READY;
-    :Hiển thị thông báo "Đồ uống đã chuẩn bị xong, mời bạn đến lấy!";
-    
+    :Cập nhật trạng thái READY trên\n/orders/[id] & thông báo mời nhận món;
+
     |Customer|
-    :Đến quầy bar xuất trình mã đơn hàng và nhận đồ uống;
-    
+    :Đến quầy bar xuất trình mã đơn\nvà nhận đồ uống;
+
     |Barista|
-    :Bàn giao đồ uống cho khách và bấm "Hoàn tất đơn";
-    
+    :Bàn giao đồ uống & bấm "Hoàn tất"\n(PATCH /api/orders/barista/:id/complete);
+
     |NestJS API & DB|
-    :Cập nhật trạng thái Order thành 'COMPLETED';
-    
+    :Cập nhật trạng thái Order -> 'COMPLETED';
+
     |Customer|
-    :Nhận thức uống và hoàn tất chu trình mua sắm;
+    :Hoàn tất chu trình mua sắm;
     stop
 
-else ([Thanh toán THẤT BẠI / Timeout])
-    :Phản hồi kết quả TRANSACTION_FAILED;
-    
-    |NestJS API & DB|
-    :Cập nhật trạng thái Order thành 'PAYMENT_FAILED';
-    :Giữ nguyên tồn kho để khách thử lại (retry) hoặc hủy đơn;
-    :Trả về lỗi 400 Bad Request kèm chi tiết thất bại;
-    
-    |Next.js UI|
-    :Hiển thị Toast báo lỗi thanh toán không thành công;
-    :Hiển thị tùy chọn cho khách: Thử lại hoặc Hủy đơn;
-    
+else ([Thất bại / Hủy / Hết 5 phút])
+    :Phản hồi lỗi / Hết hạn giữ chỗ;
+
     |Customer|
-    if (Khách hàng muốn thử lại thanh toán?) then ([Thử lại])
+    if (Thử lại thanh toán hay\nHủy đơn / Hết 5 phút?) then ([Thử lại])
         :Chọn lại phương thức thanh toán khác;
         |Next.js UI|
-        :Tạo idempotencyKey mới và gửi lại yêu cầu POST /api/payments;
+        :Sinh idempotencyKey mới và\ngửi lại yêu cầu thanh toán;
         detach
-    else ([Hủy đơn])
+    else ([Hủy đơn / Hết 5 phút])
         |Next.js UI|
-        :Gửi request hủy đơn;
+        :Gửi PATCH /api/orders/:id/cancel;
         |NestJS API & DB|
-        :Cập nhật Order 'CANCELLED'\n& Hoàn kho Ingredient.stock;
+        :Cập nhật Order -> 'CANCELLED'\nvà hoàn trả tồn kho Ingredient.stock;
+        |Next.js UI|
+        :Hoàn lại món về Giỏ hàng (/cart);
         |Customer|
-        :Đơn hàng bị hủy bỏ hoàn toàn;
+        :Đơn hàng đã hủy, tồn kho được hoàn trả;
         stop
     endif
 endif

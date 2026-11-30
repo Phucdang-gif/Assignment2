@@ -274,40 +274,55 @@ function HomeContent() {
                 return (
                 <div
                   key={product.id}
-                  className={`group bg-white rounded-2xl border border-[#E8DFD8] overflow-hidden shadow-sm hover:shadow-xl hover:border-[#D7A86E] transition-all duration-300 flex flex-col ${
-                    isOutOfStock ? "opacity-80" : ""
+                  className={`group bg-white rounded-2xl border border-[#E8DFD8] overflow-hidden shadow-sm transition-all duration-300 flex flex-col ${
+                    isOutOfStock
+                      ? "opacity-75 cursor-not-allowed"
+                      : "hover:shadow-xl hover:border-[#D7A86E]"
                   }`}
                 >
-                  <Link
-                    href={`/product/${product.id}`}
-                    className="relative block w-full aspect-square bg-[#F5F0E6] overflow-hidden"
-                  >
-                    <img
-                      src={product.imageUrl}
-                      alt={product.name}
-                      className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
-                        isOutOfStock ? "opacity-65 grayscale-[30%]" : ""
-                      }`}
-                      loading="lazy"
-                    />
-                    {isOutOfStock && (
+                  {isOutOfStock ? (
+                    <div className="relative block w-full aspect-square bg-[#F5F0E6] overflow-hidden">
+                      <img
+                        src={product.imageUrl}
+                        alt={product.name}
+                        className="w-full h-full object-cover opacity-65 grayscale-[30%]"
+                        loading="lazy"
+                      />
                       <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] flex items-center justify-center">
                         <span className="bg-red-600 text-white font-extrabold text-xs px-3 py-1.5 rounded-lg shadow-md">
                           Hết hàng
                         </span>
                       </div>
-                    )}
-                  </Link>
+                    </div>
+                  ) : (
+                    <Link
+                      href={`/product/${product.id}`}
+                      className="relative block w-full aspect-square bg-[#F5F0E6] overflow-hidden"
+                    >
+                      <img
+                        src={product.imageUrl}
+                        alt={product.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        loading="lazy"
+                      />
+                    </Link>
+                  )}
 
                   <div className="p-4 flex-1 flex flex-col justify-between">
                     <div>
                       <div className="flex items-start justify-between gap-2">
-                        <Link
-                          href={`/product/${product.id}`}
-                          className="font-bold text-base text-[#2E1810] group-hover:text-[#8D6E63] transition-colors line-clamp-1"
-                        >
-                          {product.name}
-                        </Link>
+                        {isOutOfStock ? (
+                          <span className="font-bold text-base text-[#2E1810]/70 line-clamp-1">
+                            {product.name}
+                          </span>
+                        ) : (
+                          <Link
+                            href={`/product/${product.id}`}
+                            className="font-bold text-base text-[#2E1810] group-hover:text-[#8D6E63] transition-colors line-clamp-1"
+                          >
+                            {product.name}
+                          </Link>
+                        )}
                         {isOutOfStock && (
                           <span className="shrink-0 text-[10px] font-bold bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full border border-red-200">
                             Hết hàng
@@ -325,24 +340,38 @@ function HomeContent() {
                     </div>
 
                     <div className="pt-3 mt-2 flex items-center justify-between border-t border-gray-100">
-                      <Link
-                        href={`/product/${product.id}`}
-                        className="text-xs font-semibold text-[#8D6E63] hover:text-[#3E2723] hover:underline"
-                      >
-                        {isOutOfStock ? "Xem chi tiết món" : "Tùy chọn size & topping"}
-                      </Link>
+                      {isOutOfStock ? (
+                        <>
+                          <span className="text-xs font-semibold text-gray-400">
+                            Tạm hết hàng
+                          </span>
+                          <button
+                            type="button"
+                            disabled
+                            aria-label={`${product.name} đã hết hàng`}
+                            className="w-8 h-8 rounded-full flex items-center justify-center bg-gray-200 text-gray-400 cursor-not-allowed"
+                          >
+                            <PlusIcon className="w-4 h-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <Link
+                            href={`/product/${product.id}`}
+                            className="text-xs font-semibold text-[#8D6E63] hover:text-[#3E2723] hover:underline"
+                          >
+                            Tùy chọn size & topping
+                          </Link>
 
-                      <Link
-                        href={`/product/${product.id}`}
-                        aria-label={`Thêm ${product.name}`}
-                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform active:scale-90 shadow-sm ${
-                          isOutOfStock
-                            ? "bg-gray-300 text-gray-500"
-                            : "bg-[#3E2723] hover:bg-[#2E1C12] text-white"
-                        }`}
-                      >
-                        <PlusIcon className="w-4 h-4" />
-                      </Link>
+                          <Link
+                            href={`/product/${product.id}`}
+                            aria-label={`Thêm ${product.name}`}
+                            className="w-8 h-8 rounded-full flex items-center justify-center transition-transform active:scale-90 shadow-sm bg-[#3E2723] hover:bg-[#2E1C12] text-white"
+                          >
+                            <PlusIcon className="w-4 h-4" />
+                          </Link>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

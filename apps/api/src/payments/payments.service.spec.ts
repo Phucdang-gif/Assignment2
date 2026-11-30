@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, GatewayTimeoutException } from '@nestjs/common';
 import { order_status, payment_method, payment_status } from '@prisma/client';
 
 describe('PaymentsService', () => {
@@ -258,6 +258,25 @@ describe('PaymentsService', () => {
           resultCode: 0,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('createMomoPayment should throw GatewayTimeoutException (504) when MoMo gateway times out', async () => {
+      process.env.MOMO_ACCESS_KEY = 'test_access';
+      process.env.MOMO_SECRET_KEY = 'test_secret';
+      mockPrismaService.order.findUnique.mockResolvedValue({
+        ...mockOrder,
+        status: order_status.PENDING,
+      });
+
+      const abortErr = new Error('The operation was aborted');
+      abortErr.name = 'AbortError';
+      const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValueOnce(abortErr);
+
+      try {
+        await expect(service.createMomoPayment(4)).rejects.toThrow(GatewayTimeoutException);
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
   });
 

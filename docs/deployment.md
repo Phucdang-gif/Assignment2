@@ -42,49 +42,56 @@ flowchart TB
 
     subgraph LocalEnv["2. Ranh giới Local Development (docker-compose.yml)"]
         direction LR
-        LocalWeb["🐳 Container: brewlite-frontend<br>(apps/web/Dockerfile - Port 3000)"]
-        LocalAPI["🐳 Container: brewlite-backend<br>(apps/api/Dockerfile - Port 3001)"]
-        LocalDB[("🐳 Container: brewlite-db<br>(postgres:16-alpine - Port 5433:5432)<br>Volume: pgdata")]
+        LocalWeb["🐳 Container: brewlite-web<br>(apps/web/Dockerfile - Port 3000)"]
+        LocalAPI["🐳 Container: brewlite-api<br>(apps/api/Dockerfile - Port 3001)"]
+        LocalDB[("🐳 Container: assignment2-db<br>(postgres:16-alpine - Port 5433:5432)<br>Volume: pgdata")]
         LocalWeb -->|"HTTP :3001"| LocalAPI
         LocalAPI -->|"TCP :5432"| LocalDB
     end
 
     subgraph CIEnv["3. Ranh giới CI/CD Pipeline (GitHub Actions - ubuntu-latest)"]
         direction LR
-        GHActions["⚙️ GitHub Actions Workflow (ci.yml)<br>Install ➔ Lint ➔ Unit Test ➔ Build"]
+        GHActions["⚙️ GitHub Actions (ci.yml & cd.yml)<br>Install ➔ Lint ➔ Migrate/Test/E2E ➔ Build"]
         CITestDB[("🐳 Service: postgres:16-alpine<br>(brewlite_test :5432)")]
-        GHCR["📦 Container Registry (GHCR / Docker Hub)<br>Image: brewlite-api:sha"]
+        GHCR["📦 GitHub Container Registry (GHCR)<br>Image: ghcr.io/<repo>/brewlite-api"]
         GHActions -->|"Prisma Migrate & Test (:5432)"| CITestDB
         GHActions -->|"docker build & push"| GHCR
     end
 
     subgraph ProdEnv["4. Ranh giới Production (Vercel + Render Cloud)"]
         subgraph VercelPlatform["☁️ Vercel Cloud (Frontend CDN)"]
-            VercelEdge["🚀 Next.js 16 PWA / Edge Network<br>Artifact: apps/web (.next build)<br>Env: NEXT_PUBLIC_API_URL"]
+            VercelEdge["🚀 Next.js 16 PWA / Edge Network<br>Artifact: apps/web (.next build, Node 24)<br>Env: NEXT_PUBLIC_API_URL"]
         end
 
         subgraph RenderPlatform["☁️ Render Cloud Platform (Docker Container Runtime)"]
             RenderProxy["🔒 Render HTTPS Load Balancer / Reverse Proxy<br>(TLS 1.3 Termination - Port 443)"]
 
             subgraph RenderPrivateNet["🛡️ Render Private Network (Internal VPC)"]
-                RenderAPI["🐳 Docker Container: brewlite-api<br>(apps/api/Dockerfile - Node 24 Alpine)<br>Internal Port: 3001 | Health: GET /health<br>Secrets: DATABASE_URL, JWT_SECRET, PORT"]
-                RenderDB["🐳 Docker Container: brewlite-postgres<br>(Image: postgres:16-alpine)<br>Internal Port: 5432 (Private Only)"]
+                RenderAPI["🐳 Docker Container: brewlite-api<br>(apps/api/Dockerfile - Node 24 Alpine)<br>Internal Port: 3001 | Health: GET /health<br>Secrets: DATABASE_URL, JWT_SECRET, PAYOS_*, MOMO_*"]
+                RenderDB["🐳 Docker Container: brewlite-db<br>(Image: postgres:16-alpine)<br>Internal Port: 5432 (Private Only)"]
                 RenderDisk[("💾 Render Persistent Disk<br>Mount: /var/lib/postgresql/data")]
-                MockPay["💳 Mock Payment Subsystem<br>(VietQR / MoMo / Card + Idempotency Key)"]
             end
         end
     end
 
+    subgraph ExtPay["5. Cổng Thanh Toán Bên Thứ Ba (External Payment Gateways)"]
+        PayOS["💳 PayOS VietQR<br>(Merchant / Sandbox API)"]
+        MoMo["📱 MoMo Sandbox<br>(test-payment.momo.vn)"]
+    end
+
     PWA ==>|"HTTPS / TLS 1.3 (Port 443)<br>Tải UI PWA & Static Assets"| VercelEdge
     PWA ==>|"HTTPS / TLS 1.3 (Port 443)<br>REST API JSON + Bearer JWT"| RenderProxy
-    VercelEdge ==>|"HTTPS (Port 443)<br>SSR Fetch Products"| RenderProxy
     RenderProxy ==>|"HTTP Forward (Port 3001)"| RenderAPI
-    RenderProxy -.->|"Health Check (30s)<br>GET /health"| RenderAPI
+    RenderProxy -.->|"Health Check<br>GET /health"| RenderAPI
     RenderAPI ==>|"TCP/IP (Port 5432)<br>Prisma Client + Optimistic Lock Tx"| RenderDB
     RenderDB ==>|"Read/Write WAL & Data"| RenderDisk
-    RenderAPI -->|"In-Process / Internal Call"| MockPay
+    RenderAPI -->|"HTTPS Tạo link QR"| PayOS
+    PayOS -.->|"HTTPS Webhook (Signature)"| RenderProxy
+    RenderAPI -->|"HTTPS Tạo thanh toán"| MoMo
+    MoMo -.->|"HTTPS IPN (HMAC-SHA256)"| RenderProxy
 
     GHActions -.->|"Vercel Git Integration"| VercelEdge
+    GHActions -.->|"Render Deploy API / Hook & Smoke Test"| RenderProxy
     GHCR -.->|"Pull Docker Image & Deploy"| RenderAPI
 ```
 
@@ -112,7 +119,8 @@ Không có bất kỳ mật khẩu hay khóa bí mật thực tế nào được
   * `JWT_SECRET`: Khóa bí mật 256-bit sinh ngẫu nhiên dùng để ký và xác thực JWT Token.
   * `PORT`: `3001` (cổng nội bộ mà NestJS lắng nghe trên `0.0.0.0:3001`).
 * **Trên GitHub Actions (Repository Settings → Secrets and variables → Actions)**:
-  * `RENDER_DEPLOY_HOOK_URL`: Webhook bí mật để kích hoạt Render kéo Docker image mới sau khi CI pass.
+  * `PRODUCTION_API_URL`: URL HTTPS của Backend trên Render để build Frontend và chạy Smoke Test.
+  * `RENDER_DEPLOY_HOOK` (hoặc `RENDER_API_KEY` + `RENDER_SERVICE_ID`): Kích hoạt Render kéo Docker image mới từ GHCR sau khi CI pass và hỗ trợ Auto Rollback khi Smoke Test lỗi.
   * `VERCEL_TOKEN` / Git Integration: Tự động triển khai bản build Frontend khi PR được merge vào `main`.
 
 ### 3.3. Cơ chế Health Check, Migration An Toàn & Logging
@@ -136,8 +144,8 @@ Không có bất kỳ mật khẩu hay khóa bí mật thực tế nào được
 | **`Client Device (Mobile Browser / PWA)`** | Thiết bị người dùng (iOS / Android / Desktop) | **Client Tier** & **C4 Level 1 Actor** (`Customer`, `Barista`) | [`apps/web/app/layout.tsx`](../apps/web/app/layout.tsx)<br>[`apps/web/store/cartStore.ts`](../apps/web/store/cartStore.ts) |
 | **`Vercel Edge Network / BrewLite Web App`** | **Vercel Cloud** (Frontend Hosting & CDN) | **Presentation Tier** – Container `Web Application (PWA)` (Next.js) | [`apps/web/package.json`](../apps/web/package.json)<br>[`apps/web/next.config.ts`](../apps/web/next.config.ts)<br>[`apps/web/Dockerfile`](../apps/web/Dockerfile)<br>[`apps/web/app/page.tsx`](../apps/web/app/page.tsx) |
 | **`Docker Container: brewlite-api`** | **Render Cloud** (Docker Web Service) | **Application Tier** – Container `API Application` (NestJS Modular Monolith: `AuthModule`, `ProductsModule`, `OrdersModule`, `PaymentsModule`) | [`apps/api/Dockerfile`](../apps/api/Dockerfile)<br>[`apps/api/src/main.ts`](../apps/api/src/main.ts)<br>[`apps/api/src/app.module.ts`](../apps/api/src/app.module.ts)<br>[`apps/api/src/app.controller.ts`](../apps/api/src/app.controller.ts) (`GET /health`) |
-| **`Docker Container: brewlite-postgres` + `Render Persistent Disk`** | **Render Cloud** (Docker Private Service + Persistent Disk `/var/lib/postgresql/data`) | **Data Tier** – Container `Database` (PostgreSQL 16 + Prisma ORM + Optimistic Locking) | [`docker-compose.yml`](../docker-compose.yml) (`image: postgres:16-alpine`)<br>[`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma)<br>[`apps/api/prisma/migrations/`](../apps/api/prisma/migrations/)<br>[`apps/api/prisma/seed.js`](../apps/api/prisma/seed.js) |
-| **`Mock Payment Subsystem`** | Nội bộ trong Container `brewlite-api` trên Render | **Integration Tier** – `Mock Payment Service` (VietQR / MoMo / Card + Idempotency Key) | [`apps/api/src/payments/payments.controller.ts`](../apps/api/src/payments/payments.controller.ts)<br>[`apps/api/src/payments/payments.service.ts`](../apps/api/src/payments/payments.service.ts)<br>[`docs/architecture/adr/004-payment-simulation-and-idempotency.md`](architecture/adr/004-payment-simulation-and-idempotency.md) |
+| **`Docker Container: brewlite-db` + `Render Persistent Disk`** | **Render Cloud** (Docker Private Service + Persistent Disk `/var/lib/postgresql/data`) | **Data Tier** – Container `Database` (PostgreSQL 16 + Prisma ORM + Optimistic Locking) | [`docker-compose.yml`](../docker-compose.yml) (`assignment2-db`, `postgres:16-alpine`)<br>[`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma)<br>[`apps/api/prisma/migrations/`](../apps/api/prisma/migrations/)<br>[`apps/api/prisma/seed.js`](../apps/api/prisma/seed.js) |
+| **`PayOS (VietQR)` & `MoMo Sandbox`** *(+ Mock mode chỉ cho test / đơn 0đ)* | Dịch vụ bên thứ ba (HTTPS API + Webhook/IPN) | **Integration Tier** – `Payment Gateways` (PayOS SDK / MoMo HMAC-SHA256 + Idempotency Key) | [`apps/api/src/payments/payments.controller.ts`](../apps/api/src/payments/payments.controller.ts)<br>[`apps/api/src/payments/payments.service.ts`](../apps/api/src/payments/payments.service.ts)<br>[`docs/architecture/adr/004-payment-simulation-and-idempotency.md`](architecture/adr/004-payment-simulation-and-idempotency.md) |
 | **`GitHub Actions Runner (ubuntu-latest)`** | **GitHub Actions** CI/CD | **NFR-05 (Deployability)** & [`ADR-001`](architecture/adr/001-monorepo.md), [`ADR-006`](architecture/adr/006-logging-healthcheck-and-configuration.md) | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)<br>[`.github/workflows/cd.yml`](../.github/workflows/cd.yml)<br>[`docs/delivery/ci-evidence.md`](delivery/ci-evidence.md) |
 | **`Local Docker Engine`** | Máy trạm Lập trình viên (Docker Desktop) | Môi trường phát triển & kiểm thử tích hợp cục bộ (Local Environment) | [`docker-compose.yml`](../docker-compose.yml)<br>[`.env.example`](../.env.example) |
 
@@ -261,7 +269,7 @@ Nếu cần can thiệp khẩn cấp từ đội ngũ kỹ sư vận hành:
 | Tiêu chí bàn giao (Mục 7.4) | Trạng thái & Minh chứng thực tế |
 | :--- | :--- |
 | **URL Frontend Production (HTTPS)** | [https://assignment2-murex-gamma.vercel.app](https://assignment2-murex-gamma.vercel.app) (Vercel Edge Network) |
-| **URL API & Health Check** | Biến `PRODUCTION_API_URL` trên Render Cloud — đã pass Smoke Test `200 OK` tại `/health` và `/api/products` trong [CD Run `#43622804787`](https://github.com/Phucdang-gif/Assignment2/actions/runs/43622804787) (`v1.0.1`) |
+| **URL API & Health Check** | **API Base**: [https://assignment2-ugde.onrender.com](https://assignment2-ugde.onrender.com)<br>**Health Check**: [https://assignment2-ugde.onrender.com/health](https://assignment2-ugde.onrender.com/health)<br>**Menu API**: [https://assignment2-ugde.onrender.com/api/products](https://assignment2-ugde.onrender.com/api/products)<br>*(Đã pass Smoke Test `200 OK` tại [CD Run `#43622804787`](https://github.com/Phucdang-gif/Assignment2/actions/runs/43622804787) – tag `v1.0.1`)* |
 | **Database Production không public** | PostgreSQL 16 vận hành trong **Render Private Network**, chỉ kết nối qua Internal Database URL (`dpg-...-a`), không mở port `5432` ra Internet |
 | **Không rò rỉ Secret trong repo / log CI** | Toàn bộ mật khẩu và khóa thật đã loại khỏi `.env.example`, `PAYMENT_SETUP.md`, mã nguồn và log CI; quản lý qua GitHub Secrets & Render/Vercel Environment Variables |
 | **Release/Tag phiên bản & Release Notes** | Tag [`v1.0.1`](https://github.com/Phucdang-gif/Assignment2/releases/tag/v1.0.1) (và `v1.0.0`) · [`RELEASE_NOTES.md`](../RELEASE_NOTES.md) |

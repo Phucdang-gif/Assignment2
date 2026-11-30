@@ -4,7 +4,6 @@ import React, { useEffect, useState, useCallback, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { API_URL } from '@/services/api';
-import { generateUUIDv4 } from '@/lib/uuid';
 import { useAuthStore } from '@/store/authStore';
 import { useCartStore } from '@/store/cartStore';
 import { CoffeeCupIcon } from '@/components/Icons';
