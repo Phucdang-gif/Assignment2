@@ -245,16 +245,22 @@ ON CONFLICT ("productId", size, "ingredientId") DO UPDATE SET
     "updatedAt" = now();
 
 -- 7. Chương trình khuyến mãi (Promotion)
-INSERT INTO "Promotion" (id, code, description, "discountType", "discountValue", "minOrderValue", "startDate", "endDate", "isActive", "createdAt", "updatedAt") VALUES
-    (1, 'WELCOME10', 'Giảm 10% cho đơn hàng đầu tiên', 'PERCENTAGE', 10.00, 30000.00, now() - interval '30 day', now() + interval '90 day', true, now(), now()),
-    (2, 'GIAM20K',   'Giảm trực tiếp 20.000đ cho đơn từ 100.000đ', 'FIXED_AMOUNT', 20000.00, 100000.00, now() - interval '30 day', now() + interval '90 day', true, now(), now()),
-    (3, 'VIPGOLD',   'Chiết khấu 15% cho thành viên hạng Vàng', 'MEMBERSHIP_TIER', 15.00, 50000.00, now() - interval '30 day', now() + interval '90 day', true, now(), now())
+INSERT INTO "Promotion" (id, code, description, "discountType", "discountValue", "minOrderValue", "maxUses", "usedCount", "maxUsesPerUser", "assignedUserId", "requiredTier", "startDate", "endDate", "isActive", "createdAt", "updatedAt") VALUES
+    (1, 'WELCOME10',   'Giảm 10% cho đơn hàng đầu tiên', 'PERCENTAGE', 10.00, 30000.00, 100, 1, 1, NULL, NULL, now() - interval '30 day', now() + interval '90 day', true, now(), now()),
+    (2, 'GIAM20K',     'Giảm trực tiếp 20.000đ cho đơn từ 100.000đ', 'FIXED_AMOUNT', 20000.00, 100000.00, 50, 0, 1, NULL, NULL, now() - interval '30 day', now() + interval '90 day', true, now(), now()),
+    (3, 'VIPGOLD',     'Chiết khấu 15% cho thành viên hạng Vàng', 'MEMBERSHIP_TIER', 15.00, 50000.00, 100, 0, 1, NULL, 'Vàng', now() - interval '30 day', now() + interval '90 day', true, now(), now()),
+    (4, 'BIRTHDAY100', 'Tri ân sinh nhật 100% dành riêng cho khách hàng được chỉ định', 'PERCENTAGE', 100.00, 0.00, 1, 0, 1, 2, NULL, now() - interval '30 day', now() + interval '90 day', true, now(), now())
 ON CONFLICT (id) DO UPDATE SET
     code = EXCLUDED.code,
     description = EXCLUDED.description,
     "discountType" = EXCLUDED."discountType",
     "discountValue" = EXCLUDED."discountValue",
     "minOrderValue" = EXCLUDED."minOrderValue",
+    "maxUses" = EXCLUDED."maxUses",
+    "usedCount" = EXCLUDED."usedCount",
+    "maxUsesPerUser" = EXCLUDED."maxUsesPerUser",
+    "assignedUserId" = EXCLUDED."assignedUserId",
+    "requiredTier" = EXCLUDED."requiredTier",
     "startDate" = EXCLUDED."startDate",
     "endDate" = EXCLUDED."endDate",
     "isActive" = EXCLUDED."isActive",

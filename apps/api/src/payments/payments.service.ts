@@ -11,6 +11,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { VerifyPayOSDto } from './dto/verify-payos.dto';
 import { isStaffRole } from '../auth/roles.guard';
+import {
+  SIZE_SURCHARGE,
+  getMembershipInfo,
+  validatePromotionEligibility,
+} from '../orders/pricing.util';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -104,6 +109,89 @@ export class PaymentsService implements OnModuleInit {
   }
 
   /**
+   * Tự tính lại giá giỏ hàng + ưu đãi thành viên + voucher từ DB trước khi duyệt thanh toán.
+   * Tuyệt đối không tin số tiền (đặc biệt là 0đ) do Frontend gửi lên.
+   */
+  private verifyAndRecalculateOrderTotal(order: any, requestedAmount?: number): number {
+    const storedTotal = Math.round(Number(order.total));
+    const items: any[] = Array.isArray(order.OrderItem) ? order.OrderItem : [];
+
+    // Kiểm tra xem đơn hàng có đủ dữ liệu giá sản phẩm từ DB để tính lại hay không
+    const canRecalculateFromDb =
+      items.length > 0 &&
+      items.every(
+        (item) =>
+          (item.Product && item.Product.price !== undefined && item.Product.price !== null) ||
+          (item.unitPrice !== undefined && item.unitPrice !== null),
+      );
+
+    let verifiedTotal = storedTotal;
+
+    if (canRecalculateFromDb) {
+      const recalculatedSubtotal = items.reduce((sum, item) => {
+        const qty = Number(item.qty || 0);
+        let unitPrice: number;
+        if (item.Product && item.Product.price !== undefined && item.Product.price !== null) {
+          const basePrice = Number(item.Product.price);
+          const sizeExtra = SIZE_SURCHARGE[String(item.size || 'S').toUpperCase()] ?? 0;
+          const toppingsExtra = (item.OrderItemTopping || []).reduce(
+            (tSum: number, t: any) => tSum + Number(t.Topping?.price ?? t.priceAtTime ?? 0),
+            0,
+          );
+          unitPrice = basePrice + sizeExtra + toppingsExtra;
+        } else {
+          unitPrice = Number(item.unitPrice);
+        }
+        return sum + unitPrice * qty;
+      }, 0);
+
+      const loyaltyPoints = Number(order.User?.loyaltyPoints ?? 0);
+      const membership = getMembershipInfo(loyaltyPoints);
+      const membershipDiscount = Math.round(
+        (recalculatedSubtotal * membership.discountPercent) / 100,
+      );
+
+      let promoDiscount = 0;
+      if (order.promotionId) {
+        if (!order.Promotion) {
+          throw new BadRequestException(
+            'Không thể xác thực mã giảm giá gắn với đơn hàng trước khi thanh toán',
+          );
+        }
+        const eligibility = validatePromotionEligibility(order.Promotion, {
+          userId: Number(order.userId),
+          loyaltyPoints,
+          subtotal: recalculatedSubtotal,
+          enforceMinOrder: true,
+        });
+        promoDiscount = eligibility.promoDiscount;
+      }
+
+      const totalDiscount = Math.min(recalculatedSubtotal, membershipDiscount + promoDiscount);
+      verifiedTotal = Math.max(0, recalculatedSubtotal - totalDiscount);
+
+      if (verifiedTotal !== storedTotal) {
+        throw new BadRequestException(
+          `Tổng tiền đơn hàng không khớp khi tính lại trên hệ thống (tính lại: ${verifiedTotal}đ, lưu trữ: ${storedTotal}đ)`,
+        );
+      }
+    } else if (requestedAmount === 0 || storedTotal === 0) {
+      // Đối với đơn 0đ, bắt buộc phải có đầy đủ OrderItem + giá DB để tự tính lại, không bao giờ tin số 0đ
+      throw new BadRequestException(
+        'Không thể xác thực đơn hàng 0đ do thiếu thông tin sản phẩm/voucher để đối chiếu trên hệ thống',
+      );
+    }
+
+    if (requestedAmount !== undefined && Math.round(Number(requestedAmount)) !== verifiedTotal) {
+      throw new BadRequestException(
+        `Số tiền thanh toán (${requestedAmount}đ) không khớp với tổng tiền đã kiểm tra trên hệ thống (${verifiedTotal}đ)`,
+      );
+    }
+
+    return verifiedTotal;
+  }
+
+  /**
    * Cập nhật trạng thái đơn hàng sang PAID và lưu bản ghi Payment
    */
   async markOrderAsPaid(
@@ -115,6 +203,8 @@ export class PaymentsService implements OnModuleInit {
     const order = await this.prisma.order.findUnique({
       where: { id: BigInt(orderId) },
       include: {
+        User: true,
+        Promotion: true,
         OrderItem: {
           include: {
             Product: true,
@@ -149,9 +239,15 @@ export class PaymentsService implements OnModuleInit {
       throw new BadRequestException('Không thể thanh toán đơn hàng đã hủy');
     }
 
-    const payAmount = Number(amount ?? order.total);
+    // Tự tính lại giá giỏ hàng + voucher ở Backend trước khi cho phép markOrderAsPaid()
+    const verifiedTotal = this.verifyAndRecalculateOrderTotal(
+      order,
+      amount !== undefined ? Number(amount) : undefined,
+    );
+    const payAmount = verifiedTotal;
     const idempotencyKey = reference || `PAYMENT-${orderId}-${Date.now()}`;
-    const pointsEarned = Math.floor(payAmount / 10000);
+    // Không cộng điểm thưởng cho phần giảm giá; đơn 0đ (voucher 100%) có pointsEarned = 0
+    const pointsEarned = payAmount <= 0 ? 0 : Math.floor(payAmount / 10000);
 
     const result = await this.prisma.$transaction(async (tx) => {
       // Dùng updateMany với điều kiện trạng thái PENDING hoặc PAYMENT_FAILED để chống race condition
@@ -285,9 +381,23 @@ export class PaymentsService implements OnModuleInit {
       };
     }
 
-    // 2. Kiểm tra tính hợp lệ của đơn hàng
+    // 2. Kiểm tra tính hợp lệ của đơn hàng (load đầy đủ sản phẩm, topping, voucher, user để tính lại giá)
     const order = await this.prisma.order.findUnique({
       where: { id: BigInt(orderId) },
+      include: {
+        User: true,
+        Promotion: true,
+        OrderItem: {
+          include: {
+            Product: true,
+            OrderItemTopping: {
+              include: {
+                Topping: true,
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!order) {
@@ -308,14 +418,11 @@ export class PaymentsService implements OnModuleInit {
       throw new BadRequestException('Đơn hàng này đã được thanh toán');
     }
 
-    if (Number(order.total) !== amount) {
-      throw new BadRequestException(
-        `Số tiền thanh toán (${amount}đ) không khớp với tổng tiền đơn hàng (${Number(order.total)}đ)`,
-      );
-    }
+    // Tuyệt đối không tin số tiền (đặc biệt là 0đ) từ Frontend gửi lên — tự tính lại giỏ hàng + voucher ở Backend
+    const verifiedTotal = this.verifyAndRecalculateOrderTotal(order, amount);
 
-    // 3. Tiến hành xử lý thanh toán mô phỏng an toàn
-    return this.markOrderAsPaid(orderId, amount, idempotencyKey, method);
+    // 3. Tiến hành xử lý thanh toán an toàn với số tiền đã xác thực từ Backend
+    return this.markOrderAsPaid(orderId, verifiedTotal, idempotencyKey, method);
   }
 
   /** Chỉ chủ đơn (hoặc nhân viên nếu allowStaff=true) mới được thao tác */
@@ -457,6 +564,12 @@ async assertOrderAccess(orderId: number, userId: number, allowStaff = false) {
 
     if (order.status === order_status.CANCELLED) {
       throw new BadRequestException('Đơn hàng này đã bị hủy, không thể thanh toán');
+    }
+
+    if (Math.round(Number(order.total)) <= 0) {
+      throw new BadRequestException(
+        'Đơn hàng 0đ không cần thanh toán qua VietQR/PayOS. Vui lòng xác nhận trực tiếp qua API thanh toán nội bộ (POST /api/payments).',
+      );
     }
 
     const timestampSuffix = Math.floor(100000 + Math.random() * 900000);
@@ -765,6 +878,12 @@ async assertOrderAccess(orderId: number, userId: number, allowStaff = false) {
 
     if (order.status === order_status.CANCELLED) {
       throw new BadRequestException('Đơn hàng này đã bị hủy, không thể thanh toán');
+    }
+
+    if (Math.round(Number(order.total)) <= 0) {
+      throw new BadRequestException(
+        'Đơn hàng 0đ không cần thanh toán qua Ví MoMo. Vui lòng xác nhận trực tiếp qua API thanh toán nội bộ (POST /api/payments).',
+      );
     }
 
     const partnerCode = process.env.MOMO_PARTNER_CODE || 'MOMO';

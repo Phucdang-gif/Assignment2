@@ -239,7 +239,12 @@ export default function CartPage() {
     setVoucherError(null);
     setIsValidatingVoucher(true);
     try {
-      const res = await fetch(`${API_URL}/orders/voucher/${encodeURIComponent(cleanCode)}?subtotal=${subtotal}`);
+      const res = await fetch(
+        `${API_URL}/orders/voucher/${encodeURIComponent(cleanCode)}?subtotal=${subtotal}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        },
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || 'Mã giảm giá không hợp lệ');

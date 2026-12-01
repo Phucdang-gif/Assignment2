@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Optional,
   Param,
   ParseIntPipe,
   Patch,
@@ -10,6 +11,7 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { order_status } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard, Roles } from '../auth/roles.guard';
@@ -19,7 +21,10 @@ import { OrdersService } from './orders.service';
 
 @Controller('api/orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    @Optional() private readonly jwtService?: JwtService,
+  ) {}
 
   @UseGuards(JwtAuthGuard)
   @Post()
@@ -143,8 +148,25 @@ export class OrdersController {
   validateVoucher(
     @Param('code') code: string,
     @Query('subtotal') subtotal?: string,
+    @Request() req?: { headers?: { authorization?: string }; user?: { userId?: number } },
   ) {
-    return this.ordersService.validateVoucher(code, Number(subtotal || 0));
+    let userId: number | undefined = req?.user?.userId ? Number(req.user.userId) : undefined;
+    if (userId === undefined && this.jwtService && req?.headers?.authorization) {
+      const authHeader = req.headers.authorization;
+      if (authHeader.startsWith('Bearer ')) {
+        const token = authHeader.slice(7).trim();
+        try {
+          const payload = this.jwtService.verify(token);
+          const rawId = payload?.sub ?? payload?.userId;
+          if (rawId !== undefined && rawId !== null && Number.isFinite(Number(rawId))) {
+            userId = Number(rawId);
+          }
+        } catch {
+          // Token hết hạn hoặc không hợp lệ -> coi như chưa đăng nhập
+        }
+      }
+    }
+    return this.ordersService.validateVoucher(code, Number(subtotal || 0), userId);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
