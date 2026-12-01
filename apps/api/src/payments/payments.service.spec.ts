@@ -299,4 +299,112 @@ describe('PaymentsService', () => {
       await expect(service.getPaymentStatus(999)).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('Zero-dong payment security, backend price recalculation & zero loyalty points', () => {
+    const validZeroOrder = {
+      id: BigInt(99),
+      userId: BigInt(2),
+      promotionId: BigInt(4),
+      status: order_status.PENDING,
+      subtotal: 40000,
+      discountAmount: 40000,
+      total: 0,
+      User: { id: BigInt(2), loyaltyPoints: 0 },
+      Promotion: {
+        id: BigInt(4),
+        code: 'BIRTHDAY100',
+        discountType: 'PERCENTAGE',
+        discountValue: 100,
+        minOrderValue: 0,
+        assignedUserId: BigInt(2),
+        requiredTier: null,
+        isActive: true,
+        startDate: new Date(Date.now() - 60_000),
+        endDate: new Date(Date.now() + 60_000 * 60),
+      },
+      OrderItem: [
+        {
+          id: BigInt(1),
+          orderId: BigInt(99),
+          productId: BigInt(1),
+          size: 'M',
+          qty: 1,
+          unitPrice: 40000,
+          lineTotal: 40000,
+          Product: { id: BigInt(1), name: 'Cà phê sữa đá', price: 35000 },
+          OrderItemTopping: [],
+        },
+      ],
+      Payment: [],
+    };
+
+    it('cho phép xác nhận đơn 0đ hợp lệ sau khi Backend tự tính lại giỏ + voucher và set pointsEarned = 0', async () => {
+      const zeroPayment = {
+        id: BigInt(99),
+        orderId: BigInt(99),
+        idempotencyKey: '550e8400-e29b-41d4-a716-446655440099',
+        amount: 0,
+        method: payment_method.WALLET,
+        status: payment_status.SUCCESS,
+        transactionRef: '550e8400-e29b-41d4-a716-446655440099',
+      };
+      mockPrismaService.payment.findUnique.mockResolvedValue(null);
+      mockPrismaService.order.findUnique.mockResolvedValue(validZeroOrder);
+      mockPrismaService.payment.findFirst.mockResolvedValue(null);
+      mockPrismaService.payment.create.mockResolvedValue(zeroPayment);
+      mockPrismaService.order.update.mockResolvedValue({
+        ...validZeroOrder,
+        status: order_status.PAID,
+        Payment: [zeroPayment],
+      });
+      mockPrismaService.$transaction.mockImplementation(async (cb) => cb(mockPrismaService));
+
+      const result = await service.create({
+        orderId: 99,
+        amount: 0,
+        method: payment_method.WALLET,
+        idempotencyKey: '550e8400-e29b-41d4-a716-446655440099',
+      });
+
+      expect(result.order?.status).toBe(order_status.PAID);
+      expect(result.pointsEarned).toBe(0);
+      // Tuyệt đối không cộng điểm thưởng hay tạo LoyaltyTransaction cho đơn 0đ
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      expect(mockPrismaService.loyaltyTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('chặn thanh toán 0đ nếu Frontend/DB giả mạo total = 0 nhưng Backend tính lại > 0đ', async () => {
+      const tamperedOrder = {
+        ...validZeroOrder,
+        promotionId: null,
+        Promotion: null,
+        total: 0, // bị giả mạo thành 0 trong khi sản phẩm thực tế là 40.000đ
+      };
+      mockPrismaService.payment.findUnique.mockResolvedValue(null);
+      mockPrismaService.order.findUnique.mockResolvedValue(tamperedOrder);
+
+      await expect(
+        service.create({
+          orderId: 99,
+          amount: 0,
+          method: payment_method.WALLET,
+          idempotencyKey: '550e8400-e29b-41d4-a716-446655440098',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('từ chối tạo link PayOS/VietQR cho đơn hàng 0đ (bắt buộc tách luồng nội bộ)', async () => {
+      (service as any).payOS = { paymentRequests: { create: jest.fn() } };
+      mockPrismaService.order.findUnique.mockResolvedValue(validZeroOrder);
+
+      await expect(service.createPayOSLink(99)).rejects.toThrow(BadRequestException);
+    });
+
+    it('từ chối tạo yêu cầu MoMo cho đơn hàng 0đ (bắt buộc tách luồng nội bộ)', async () => {
+      mockPrismaService.order.findUnique.mockResolvedValue(validZeroOrder);
+
+      await expect(service.createMomoPayment(99)).rejects.toThrow(BadRequestException);
+    });
+  });
 });

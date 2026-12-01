@@ -127,19 +127,25 @@ CREATE INDEX "idx_recipe_product_size" ON "ProductRecipeItem"("productId", "size
 
 -- Bảng Chương trình khuyến mãi (Promotion)
 CREATE TABLE "Promotion" (
-    "id"            BIGSERIAL PRIMARY KEY,
-    "code"          VARCHAR(50) NOT NULL UNIQUE,
-    "description"   TEXT,
-    "discountType"  "discount_type" NOT NULL,
-    "discountValue" DECIMAL(12,2) NOT NULL CHECK ("discountValue" >= 0),
-    "minOrderValue" DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK ("minOrderValue" >= 0),
-    "startDate"     TIMESTAMPTZ(6) NOT NULL,
-    "endDate"       TIMESTAMPTZ(6) NOT NULL,
-    "isActive"      BOOLEAN NOT NULL DEFAULT true,
-    "createdAt"     TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt"     TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "id"             BIGSERIAL PRIMARY KEY,
+    "code"           VARCHAR(50) NOT NULL UNIQUE,
+    "description"    TEXT,
+    "discountType"   "discount_type" NOT NULL,
+    "discountValue"  DECIMAL(12,2) NOT NULL CHECK ("discountValue" >= 0),
+    "minOrderValue"  DECIMAL(12,2) NOT NULL DEFAULT 0 CHECK ("minOrderValue" >= 0),
+    "maxUses"        INTEGER CHECK ("maxUses" IS NULL OR "maxUses" >= 1),
+    "usedCount"      INTEGER NOT NULL DEFAULT 0 CHECK ("usedCount" >= 0),
+    "maxUsesPerUser" INTEGER DEFAULT 1 CHECK ("maxUsesPerUser" IS NULL OR "maxUsesPerUser" >= 1),
+    "assignedUserId" BIGINT REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE NO ACTION,
+    "requiredTier"   VARCHAR(50),
+    "startDate"      TIMESTAMPTZ(6) NOT NULL,
+    "endDate"        TIMESTAMPTZ(6) NOT NULL,
+    "isActive"       BOOLEAN NOT NULL DEFAULT true,
+    "createdAt"      TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt"      TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX "idx_promotion_code" ON "Promotion"("code");
+CREATE INDEX "idx_promotion_assigned_userid" ON "Promotion"("assignedUserId");
 
 -- Bảng Đơn đặt hàng (Order)
 CREATE TABLE "Order" (

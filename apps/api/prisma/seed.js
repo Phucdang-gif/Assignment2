@@ -68,6 +68,11 @@ async function main() {
   await prisma.$executeRawUnsafe('ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "description" TEXT;');
   await prisma.$executeRawUnsafe('ALTER TABLE "Ingredient" ALTER COLUMN "stock" TYPE INTEGER USING stock::integer;');
   await prisma.$executeRawUnsafe('ALTER TABLE "ProductRecipeItem" ALTER COLUMN "amount" TYPE INTEGER USING amount::integer;');
+  await prisma.$executeRawUnsafe('ALTER TABLE "Promotion" ADD COLUMN IF NOT EXISTS "maxUses" INTEGER;');
+  await prisma.$executeRawUnsafe('ALTER TABLE "Promotion" ADD COLUMN IF NOT EXISTS "usedCount" INTEGER NOT NULL DEFAULT 0;');
+  await prisma.$executeRawUnsafe('ALTER TABLE "Promotion" ADD COLUMN IF NOT EXISTS "maxUsesPerUser" INTEGER DEFAULT 1;');
+  await prisma.$executeRawUnsafe('ALTER TABLE "Promotion" ADD COLUMN IF NOT EXISTS "assignedUserId" BIGINT;');
+  await prisma.$executeRawUnsafe('ALTER TABLE "Promotion" ADD COLUMN IF NOT EXISTS "requiredTier" VARCHAR(50);');
 
   const existingProducts = await prisma.product.count();
   const existingUsers = await prisma.user.count();

@@ -69,6 +69,7 @@ model User {
   updatedAt          DateTime             @default(now()) @updatedAt @db.Timestamptz(6)
   Order              Order[]
   LoyaltyTransaction LoyaltyTransaction[]
+  AssignedPromotions Promotion[]          @relation("AssignedPromotions")
 }
 
 model Category {
@@ -133,20 +134,27 @@ model ProductRecipeItem {
 }
 
 model Promotion {
-  id            BigInt        @id @default(autoincrement())
-  code          String        @unique @db.VarChar(50)
-  description   String?       @db.Text
-  discountType  discount_type
-  discountValue Decimal       @db.Decimal(12, 2)
-  minOrderValue Decimal       @default(0) @db.Decimal(12, 2)
-  startDate     DateTime      @db.Timestamptz(6)
-  endDate       DateTime      @db.Timestamptz(6)
-  isActive      Boolean       @default(true)
-  createdAt     DateTime      @default(now()) @db.Timestamptz(6)
-  updatedAt     DateTime      @default(now()) @updatedAt @db.Timestamptz(6)
-  Order         Order[]
+  id             BigInt        @id @default(autoincrement())
+  code           String        @unique @db.VarChar(50)
+  description    String?       @db.Text
+  discountType   discount_type
+  discountValue  Decimal       @db.Decimal(12, 2)
+  minOrderValue  Decimal       @default(0) @db.Decimal(12, 2)
+  maxUses        Int?
+  usedCount      Int           @default(0)
+  maxUsesPerUser Int?          @default(1)
+  assignedUserId BigInt?
+  requiredTier   String?       @db.VarChar(50)
+  startDate      DateTime      @db.Timestamptz(6)
+  endDate        DateTime      @db.Timestamptz(6)
+  isActive       Boolean       @default(true)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime      @default(now()) @updatedAt @db.Timestamptz(6)
+  AssignedUser   User?         @relation("AssignedPromotions", fields: [assignedUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  Order          Order[]
 
   @@index([code], map: "idx_promotion_code")
+  @@index([assignedUserId], map: "idx_promotion_assigned_userid")
 }
 
 model Order {

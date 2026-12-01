@@ -10,6 +10,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { isStaffRole } from '../auth/roles.guard';
+import {
+  SIZE_SURCHARGE,
+  getMembershipInfo,
+  validatePromotionEligibility,
+} from './pricing.util';
 
 @Injectable()
 export class OrdersService {
@@ -32,11 +37,7 @@ export class OrdersService {
     return Object.values(order_status);
   }
 
-  private static readonly SIZE_SURCHARGE: Record<string, number> = {
-    S: 0,
-    M: 5000,
-    L: 10000,
-  };
+  private static readonly SIZE_SURCHARGE: Record<string, number> = SIZE_SURCHARGE;
 
   async create(createOrderDto: CreateOrderDto, userId: number) {
     let loyaltyPoints = 0;
@@ -49,19 +50,9 @@ export class OrdersService {
       loyaltyPoints = 0;
     }
 
-    let discountPercent = 0;
-    let membershipTier = 'Đồng';
-
-    if (loyaltyPoints >= 100) {
-      discountPercent = 15;
-      membershipTier = 'Kim Cương';
-    } else if (loyaltyPoints >= 50) {
-      discountPercent = 10;
-      membershipTier = 'Vàng';
-    } else if (loyaltyPoints >= 20) {
-      discountPercent = 5;
-      membershipTier = 'Bạc';
-    }
+    const membership = getMembershipInfo(loyaltyPoints);
+    const discountPercent = membership.discountPercent;
+    const membershipTier = membership.tier;
 
     const oldUserPendingOrders = await this.prisma.order.findMany({
       where: {
@@ -107,6 +98,19 @@ export class OrdersService {
               });
 
           if (updateRes && (updateRes as any).count === 0) return;
+
+          // Giải phóng lượt voucher đã giữ chỗ (Reserve) nếu đơn hết hạn tự hủy
+          if (expOrder.promotionId && typeof (tx as any).promotion?.updateMany === 'function') {
+            await (tx as any).promotion.updateMany({
+              where: {
+                id: expOrder.promotionId,
+                usedCount: { gt: 0 },
+              },
+              data: {
+                usedCount: { decrement: 1 },
+              },
+            });
+          }
 
           for (const item of expOrder.OrderItem) {
             if ((tx as any).productRecipeItem) {
@@ -321,28 +325,82 @@ export class OrdersService {
           appliedVoucher = null;
           if (createOrderDto.voucherCode && (tx as any).promotion) {
             const cleanCode = createOrderDto.voucherCode.trim().toUpperCase();
+
+            // Khóa dòng Promotion (Row-level lock FOR UPDATE) trong transaction để chống 2 tab đặt đồng thời cùng 1 mã
+            if (typeof (tx as any).$queryRaw === 'function') {
+              try {
+                await (tx as any).$queryRaw`SELECT id FROM "Promotion" WHERE code = ${cleanCode} FOR UPDATE`;
+              } catch {
+                // Bỏ qua trong môi trường unit test mock không hỗ trợ $queryRaw
+              }
+            }
+
             const promo = await (tx as any).promotion.findUnique({
               where: { code: cleanCode },
             });
             if (!promo || !promo.isActive) {
-              throw new BadRequestException(`Mã giảm giá "${cleanCode}" không tồn tại hoặc đã ngừng áp dụng`);
-            }
-            const now = new Date();
-            if (now < new Date(promo.startDate) || now > new Date(promo.endDate)) {
-              throw new BadRequestException(`Mã giảm giá "${cleanCode}" đã hết hạn hoặc chưa đến thời gian áp dụng`);
-            }
-            if (rawTotal < Number(promo.minOrderValue || 0)) {
               throw new BadRequestException(
-                `Đơn hàng cần đạt tối thiểu ${Number(promo.minOrderValue).toLocaleString('vi-VN')}đ để áp dụng mã "${cleanCode}"`,
+                `Mã giảm giá "${cleanCode}" không tồn tại hoặc đã ngừng áp dụng`,
               );
             }
 
-            promotionId = promo.id;
-            if (promo.discountType === 'PERCENTAGE' || promo.discountType === 'MEMBERSHIP_TIER') {
-              promoDiscount = Math.round((rawTotal * Number(promo.discountValue)) / 100);
-            } else {
-              promoDiscount = Number(promo.discountValue);
+            // Kiểm tra điều kiện thời gian, giá trị đơn tối thiểu, và đối tượng được gắn (userId / requiredTier)
+            const eligibility = validatePromotionEligibility(promo, {
+              userId,
+              loyaltyPoints,
+              subtotal: rawTotal,
+              enforceMinOrder: true,
+            });
+
+            // Kiểm tra giới hạn lượt dùng mỗi user (maxUsesPerUser) bao gồm cả đơn PENDING đang giữ mã (Reserve)
+            const maxUsesPerUser = promo.maxUsesPerUser;
+            if (
+              maxUsesPerUser !== null &&
+              maxUsesPerUser !== undefined &&
+              typeof tx.order?.count === 'function'
+            ) {
+              const userUsedOrReserved = await tx.order.count({
+                where: {
+                  userId: BigInt(userId) as any,
+                  promotionId: promo.id,
+                  status: { not: order_status.CANCELLED },
+                },
+              });
+              if (userUsedOrReserved >= Number(maxUsesPerUser)) {
+                throw new BadRequestException(
+                  `Bạn đã sử dụng hoặc đang giữ mã giảm giá "${cleanCode}" trong đơn hàng khác (tối đa ${maxUsesPerUser} lượt/tài khoản)`,
+                );
+              }
             }
+
+            // Khóa lượt dùng toàn hệ thống ngay khi tạo đơn (Reserve atomic trên Promotion.usedCount)
+            const maxUses = promo.maxUses;
+            if (maxUses !== null && maxUses !== undefined) {
+              if (typeof (tx as any).promotion?.updateMany === 'function') {
+                const reserveRes = await (tx as any).promotion.updateMany({
+                  where: {
+                    id: promo.id,
+                    usedCount: { lt: Number(maxUses) },
+                  },
+                  data: {
+                    usedCount: { increment: 1 },
+                  },
+                });
+                if (reserveRes.count === 0) {
+                  throw new BadRequestException(`Mã giảm giá "${cleanCode}" đã hết lượt sử dụng`);
+                }
+              } else if (Number(promo.usedCount ?? 0) >= Number(maxUses)) {
+                throw new BadRequestException(`Mã giảm giá "${cleanCode}" đã hết lượt sử dụng`);
+              }
+            } else if (typeof (tx as any).promotion?.update === 'function') {
+              await (tx as any).promotion.update({
+                where: { id: promo.id },
+                data: { usedCount: { increment: 1 } },
+              });
+            }
+
+            promotionId = promo.id;
+            promoDiscount = eligibility.promoDiscount;
             appliedVoucher = {
               id: Number(promo.id),
               code: promo.code,
@@ -416,7 +474,7 @@ export class OrdersService {
     };
   }
 
-  async validateVoucher(code: string, subtotal = 0) {
+  async validateVoucher(code: string, subtotal = 0, userId?: number) {
     const cleanCode = (code || '').trim().toUpperCase();
     if (!cleanCode) {
       throw new BadRequestException('Vui lòng nhập mã giảm giá');
@@ -434,25 +492,55 @@ export class OrdersService {
       throw new BadRequestException(`Mã giảm giá "${cleanCode}" không tồn tại hoặc đã ngừng áp dụng`);
     }
 
-    const now = new Date();
-    if (now < new Date(promo.startDate) || now > new Date(promo.endDate)) {
-      throw new BadRequestException(`Mã giảm giá "${cleanCode}" đã hết hạn hoặc chưa đến thời gian áp dụng`);
+    let loyaltyPoints = 0;
+    if (userId !== undefined) {
+      try {
+        const user = await this.usersService.findOne(userId);
+        if (user && typeof user.loyaltyPoints === 'number') {
+          loyaltyPoints = user.loyaltyPoints;
+        }
+      } catch {
+        loyaltyPoints = 0;
+      }
+    }
+
+    const { promoDiscount } = validatePromotionEligibility(promo, {
+      userId,
+      loyaltyPoints,
+      subtotal,
+      enforceMinOrder: subtotal > 0,
+    });
+
+    if (
+      promo.maxUses !== null &&
+      promo.maxUses !== undefined &&
+      Number(promo.usedCount ?? 0) >= Number(promo.maxUses)
+    ) {
+      throw new BadRequestException(`Mã giảm giá "${cleanCode}" đã hết lượt sử dụng`);
+    }
+
+    if (
+      userId !== undefined &&
+      promo.maxUsesPerUser !== null &&
+      promo.maxUsesPerUser !== undefined &&
+      typeof this.prisma.order?.count === 'function'
+    ) {
+      const userUsedOrReserved = await this.prisma.order.count({
+        where: {
+          userId: BigInt(userId) as any,
+          promotionId: promo.id,
+          status: { not: order_status.CANCELLED },
+        },
+      });
+      if (userUsedOrReserved >= Number(promo.maxUsesPerUser)) {
+        throw new BadRequestException(
+          `Bạn đã sử dụng hoặc đang giữ mã giảm giá "${cleanCode}" (tối đa ${promo.maxUsesPerUser} lượt/tài khoản)`,
+        );
+      }
     }
 
     const minOrderValue = Number(promo.minOrderValue || 0);
-    if (subtotal > 0 && subtotal < minOrderValue) {
-      throw new BadRequestException(
-        `Đơn hàng cần đạt tối thiểu ${minOrderValue.toLocaleString('vi-VN')}đ để áp dụng mã "${cleanCode}"`,
-      );
-    }
-
     const discountValue = Number(promo.discountValue || 0);
-    const discountAmount =
-      subtotal > 0
-        ? promo.discountType === 'PERCENTAGE' || promo.discountType === 'MEMBERSHIP_TIER'
-          ? Math.round((subtotal * discountValue) / 100)
-          : Math.min(subtotal, discountValue)
-        : 0;
 
     return {
       valid: true,
@@ -462,7 +550,11 @@ export class OrdersService {
       discountType: promo.discountType,
       discountValue,
       minOrderValue,
-      discountAmount,
+      discountAmount: promoDiscount,
+      maxUses: promo.maxUses ?? null,
+      usedCount: Number(promo.usedCount ?? 0),
+      maxUsesPerUser: promo.maxUsesPerUser ?? null,
+      requiredTier: promo.requiredTier ?? null,
     };
   }
 
@@ -496,6 +588,19 @@ export class OrdersService {
         if (updateResult.count === 0) {
           throw new BadRequestException('Đơn hàng không thể hủy hoặc đã được xử lý');
         }
+      }
+
+      // Giải phóng lượt voucher đã giữ chỗ (Reserve) khi hủy đơn
+      if (order.promotionId && typeof (tx as any).promotion?.updateMany === 'function') {
+        await (tx as any).promotion.updateMany({
+          where: {
+            id: order.promotionId,
+            usedCount: { gt: 0 },
+          },
+          data: {
+            usedCount: { decrement: 1 },
+          },
+        });
       }
 
       for (const item of order.OrderItem) {

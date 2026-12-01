@@ -183,7 +183,7 @@ export default function CheckoutPage() {
   const displayGrandTotal = createdOrderData?.total !== undefined
     ? Number(createdOrderData.total)
     : grandTotal;
-  const earnedPointsPreview = Math.floor(displayGrandTotal / 10000);
+  const earnedPointsPreview = displayGrandTotal <= 0 ? 0 : Math.floor(displayGrandTotal / 10000);
 
   useEffect(() => {
     setHasHydrated(true);
@@ -353,7 +353,7 @@ export default function CheckoutPage() {
       }
 
       if (payableAmount === 0) {
-        // Đơn hàng miễn phí (100% giảm giá qua voucher hoặc điểm), hoàn tất trực tiếp
+        // Tách luồng thanh toán 0đ: bỏ qua VietQR/MoMo/PayOS, gọi thẳng API xác nhận nội bộ kèm idempotencyKey
         const idempotencyKey = getOrCreatePaymentIdempotencyKey(orderId);
         const freePayRes = await fetch(`${API_URL}/payments`, {
           method: "POST",
@@ -707,9 +707,25 @@ export default function CheckoutPage() {
           <div className="lg:col-span-7 xl:col-span-8 space-y-6">
             <div className="bg-white border border-[#E8DFD8] rounded-3xl p-6 sm:p-7 shadow-sm space-y-5">
               <h2 className="text-xl font-extrabold text-[#3E2723]">
-                Phương thức thanh toán
+                {displayGrandTotal === 0
+                  ? "Xác nhận đơn hàng 0đ"
+                  : "Phương thức thanh toán"}
               </h2>
 
+              {displayGrandTotal === 0 ? (
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5 space-y-2.5">
+                  <div className="flex items-center gap-2.5 text-emerald-800 font-extrabold text-sm sm:text-base">
+                    <span>🎉</span>
+                    <span>Đơn hàng được giảm 100% — Không cần qua cổng thanh toán</span>
+                  </div>
+                  <p className="text-xs text-emerald-900/80 leading-relaxed">
+                    Hệ thống sẽ bỏ qua bước chuyển khoản VietQR/MoMo và xác nhận đơn hàng trực tiếp
+                    sau khi kiểm tra lại giá giỏ hàng &amp; mã giảm giá ở máy chủ. Đơn 0đ không cộng
+                    điểm thưởng tích lũy.
+                  </p>
+                </div>
+              ) : (
+                <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <button
                   type="button"
@@ -927,6 +943,8 @@ export default function CheckoutPage() {
                   </div>
                 </div>
               )}
+                </>
+              )}
             </div>
 
             <div>
@@ -1124,7 +1142,11 @@ export default function CheckoutPage() {
 
                 <div className="flex justify-between text-[#8D6E63] text-[11px] pt-1.5 border-t border-dashed border-gray-200">
                   <span>Điểm tích lũy nhận được:</span>
-                  <span className="font-bold">+{earnedPointsPreview} điểm</span>
+                  <span className="font-bold">
+                    {displayGrandTotal <= 0
+                      ? "0 điểm (Đơn 0đ không tích điểm)"
+                      : `+${earnedPointsPreview} điểm`}
+                  </span>
                 </div>
               </div>
 
@@ -1147,7 +1169,11 @@ export default function CheckoutPage() {
               >
                 <BankIcon className="w-4 h-4 text-[#D7A86E]" />
                 <span>
-                  {isPaying ? "Đang xử lý đơn..." : "Thanh toán ngay"}
+                  {isPaying
+                    ? "Đang xử lý đơn..."
+                    : displayGrandTotal === 0
+                      ? "Xác nhận đơn hàng 0đ"
+                      : "Thanh toán ngay"}
                 </span>
               </button>
 

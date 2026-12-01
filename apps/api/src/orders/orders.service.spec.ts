@@ -794,4 +794,199 @@ describe('OrdersService', () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe('Voucher Security (maxUses, maxUsesPerUser, targeting, atomic reserve & release)', () => {
+    const baseProduct = {
+      id: BigInt(1),
+      name: 'Cà phê sữa đá',
+      price: 35000,
+      status: 'active',
+      version: 0,
+    };
+
+    const activeWindow = {
+      startDate: new Date(Date.now() - 60_000),
+      endDate: new Date(Date.now() + 60_000 * 60),
+      isActive: true,
+    };
+
+    beforeEach(() => {
+      mockPrisma.product.findUnique.mockResolvedValue(baseProduct);
+      mockPrisma.product.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.order.count = jest.fn().mockResolvedValue(0);
+      mockPrisma.order.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.promotion.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.promotion.update = jest.fn().mockResolvedValue({});
+      mockPrisma.order.create.mockResolvedValue({ id: BigInt(901) });
+    });
+
+    it('từ chối áp mã khi đã hết tổng lượt toàn hệ thống (maxUses)', async () => {
+      mockPrisma.promotion.findUnique.mockResolvedValue({
+        id: BigInt(10),
+        code: 'LIMITED10',
+        discountType: 'PERCENTAGE',
+        discountValue: 10,
+        minOrderValue: 0,
+        maxUses: 5,
+        usedCount: 5,
+        maxUsesPerUser: 1,
+        assignedUserId: null,
+        requiredTier: null,
+        ...activeWindow,
+      });
+      mockPrisma.promotion.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.create(
+          { items: [{ productId: 1, size: 'S', qty: 1 }], voucherCode: 'LIMITED10' },
+          1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn 1 user mở 2 tab áp cùng 1 mã cho 2 đơn (khóa ngay khi có đơn PENDING / maxUsesPerUser = 1)', async () => {
+      mockPrisma.promotion.findUnique.mockResolvedValue({
+        id: BigInt(11),
+        code: 'BIRTHDAY100',
+        discountType: 'PERCENTAGE',
+        discountValue: 100,
+        minOrderValue: 0,
+        maxUses: 1,
+        usedCount: 0,
+        maxUsesPerUser: 1,
+        assignedUserId: BigInt(2),
+        requiredTier: null,
+        ...activeWindow,
+      });
+      // Đã có 1 đơn PENDING (chưa CANCELLED) đang giữ mã của user #2
+      mockPrisma.order.count.mockResolvedValue(1);
+
+      await expect(
+        service.create(
+          { items: [{ productId: 1, size: 'S', qty: 1 }], voucherCode: 'BIRTHDAY100' },
+          2,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.order.create).not.toHaveBeenCalled();
+    });
+
+    it('chặn voucher 100% công khai không gắn userId hoặc hạng thành viên', async () => {
+      mockPrisma.promotion.findUnique.mockResolvedValue({
+        id: BigInt(12),
+        code: 'PUBLIC100',
+        discountType: 'PERCENTAGE',
+        discountValue: 100,
+        minOrderValue: 0,
+        maxUses: 10,
+        usedCount: 0,
+        maxUsesPerUser: 1,
+        assignedUserId: null,
+        requiredTier: null,
+        ...activeWindow,
+      });
+
+      await expect(
+        service.create(
+          { items: [{ productId: 1, size: 'S', qty: 1 }], voucherCode: 'PUBLIC100' },
+          2,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn user khác sử dụng voucher gắn thẳng assignedUserId', async () => {
+      mockPrisma.promotion.findUnique.mockResolvedValue({
+        id: BigInt(13),
+        code: 'BIRTHDAY100',
+        discountType: 'PERCENTAGE',
+        discountValue: 100,
+        minOrderValue: 0,
+        maxUses: 1,
+        usedCount: 0,
+        maxUsesPerUser: 1,
+        assignedUserId: BigInt(99),
+        requiredTier: null,
+        ...activeWindow,
+      });
+
+      await expect(
+        service.create(
+          { items: [{ productId: 1, size: 'S', qty: 1 }], voucherCode: 'BIRTHDAY100' },
+          2,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('chặn user chưa đạt hạng thành viên yêu cầu (requiredTier = Vàng)', async () => {
+      mockUsersService.findOne.mockResolvedValue({ id: 2, loyaltyPoints: 10 }); // Hạng Đồng
+      mockPrisma.promotion.findUnique.mockResolvedValue({
+        id: BigInt(14),
+        code: 'VIPGOLD',
+        discountType: 'MEMBERSHIP_TIER',
+        discountValue: 15,
+        minOrderValue: 0,
+        maxUses: 100,
+        usedCount: 0,
+        maxUsesPerUser: 1,
+        assignedUserId: null,
+        requiredTier: 'Vàng',
+        ...activeWindow,
+      });
+
+      await expect(
+        service.create(
+          { items: [{ productId: 1, size: 'S', qty: 1 }], voucherCode: 'VIPGOLD' },
+          2,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('khóa mã atomic (tăng usedCount) khi tạo đơn hợp lệ với voucher sinh nhật 100% đúng chủ', async () => {
+      mockPrisma.promotion.findUnique.mockResolvedValue({
+        id: BigInt(15),
+        code: 'BIRTHDAY100',
+        discountType: 'PERCENTAGE',
+        discountValue: 100,
+        minOrderValue: 0,
+        maxUses: 1,
+        usedCount: 0,
+        maxUsesPerUser: 1,
+        assignedUserId: BigInt(2),
+        requiredTier: null,
+        ...activeWindow,
+      });
+
+      const res = await service.create(
+        { items: [{ productId: 1, size: 'S', qty: 1 }], voucherCode: 'BIRTHDAY100' },
+        2,
+      );
+
+      expect(res.total).toBe(0);
+      expect(mockPrisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: BigInt(15), usedCount: { lt: 1 } },
+        data: { usedCount: { increment: 1 } },
+      });
+    });
+
+    it('hoàn trả lượt voucher (giảm usedCount) khi hủy đơn hàng có áp mã', async () => {
+      mockPrisma.order.findUnique.mockResolvedValue({
+        id: BigInt(50),
+        userId: BigInt(2),
+        promotionId: BigInt(15),
+        status: order_status.PENDING,
+        OrderItem: [{ productId: BigInt(1), size: 'S', qty: 1 }],
+        Payment: [],
+      });
+      mockPrisma.order.update.mockResolvedValue({
+        id: BigInt(50),
+        status: order_status.CANCELLED,
+      });
+
+      await service.cancelOrder(50, 2);
+
+      expect(mockPrisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: BigInt(15), usedCount: { gt: 0 } },
+        data: { usedCount: { decrement: 1 } },
+      });
+    });
+  });
 });
